@@ -1,0 +1,74 @@
+# fly.toml — image_playground deployment configuration.
+#
+# Defaults to a shared-cpu-2x machine with 2 GB RAM and a 3 GB
+# persistent volume mounted at /data (which holds both uploads
+# and the face-detection model cache). Auto-stop is enabled, so
+# a personal/demo deployment with light traffic costs ~$3-6/mo
+# all-in (machine + volume) at the time of writing.
+#
+# Before first deploy:
+#
+#   fly launch --no-deploy --copy-config        # creates the app
+#   fly secrets set SECRET_KEY_BASE="$(openssl rand -base64 64)"
+#   fly volumes create image_playground_data --size 3 --region iad
+#   fly deploy
+#
+# Adjust `app` and `primary_region` below to match your fly account.
+
+app = "image-playground"
+primary_region = "iad"
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "Dockerfile.fly"
+
+[env]
+  PORT = "4000"
+  PHX_HOST = "image-playground.fly.dev"
+  URL_SCHEME = "https"
+  URL_PORT = "443"
+  UPLOAD_DIR = "/data/uploads"
+  IMAGE_VISION_CACHE_DIR = "/data/models"
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  # Don't pile a hundred concurrent libvips encodes on a 2-core
+  # shared-cpu machine — they'll thrash. The soft limit fires
+  # the load-balancer's "rolling at capacity" signal before the
+  # hard limit drops connections.
+  [http_service.concurrency]
+    type = "connections"
+    hard_limit = 50
+    soft_limit = 30
+
+  # Cheap healthcheck against the LiveView root. The endpoint
+  # returns 200 in <50 ms so this won't keep the machine awake
+  # on its own.
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"
+
+[[mounts]]
+  source = "image_playground_data"
+  destination = "/data"
+  initial_size = "3"
+
+# Use experimental features carefully; these are stable as of
+# fly.io machines v2 but worth re-checking against current
+# fly.io docs.
+[experimental]
+  auto_rollback = true

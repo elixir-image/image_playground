@@ -1,0 +1,880 @@
+defmodule ImagePlaygroundWeb.PlaygroundLive do
+  @moduledoc """
+  The single LiveView that drives the playground.
+
+  ## State machine
+
+  Three high-level states:
+
+  * **`:idle`** — no upload yet. The drop zone fills the
+    viewport.
+
+  * **`:processing`** — the upload is being copied into the
+    content-addressed store. Brief; transitions to
+    `:ready` as soon as the file lands.
+
+  * **`:ready`** — an image is loaded. Controls, URL panel,
+    code panel, and live preview render.
+
+  ## Source of truth
+
+  `socket.assigns.pipeline` is a `%Image.Plug.Pipeline{}` — the
+  same struct the four CDN providers parse URLs into and the
+  same struct image_components projects URLs out of. Every
+  control event mutates this single struct; everything
+  downstream (URLs, code snippet, live preview) projects
+  from it.
+  """
+  use ImagePlaygroundWeb, :live_view
+
+  # Bring `<.image>` and `<.picture>` into scope. The same call
+  # renders the live preview AND drives the HEEx snippet that
+  # the right-hand panel shows — they cannot drift.
+  import Image.Components, only: [image: 1, picture: 1]
+
+  alias ImagePlayground.Uploads
+  alias Image.Components.URL
+  alias Image.Plug.Pipeline
+  alias Image.Plug.Pipeline.Ops
+
+  @max_upload_bytes 10_000_000
+  @accept ~w(.jpg .jpeg .png .gif .webp .avif)
+
+  @impl true
+  def mount(_params, _session, socket) do
+    {:ok,
+     socket
+     |> assign(:state, :idle)
+     |> assign(:source, nil)
+     |> assign(:pipeline, fresh_pipeline())
+     |> assign(:selected_cdn, :cloudflare)
+     # `:image` renders a single `<img>`; `:picture` renders a
+     # `<picture>` with one `<source>` per format in `:picture_formats`
+     # plus a fallback `<img>`.
+     |> assign(:render_mode, :image)
+     |> assign(:picture_formats, [:avif, :webp])
+     |> allow_upload(:source_image,
+       accept: @accept,
+       max_entries: 1,
+       max_file_size: @max_upload_bytes,
+       auto_upload: true,
+       progress: &handle_progress/3
+     )}
+  end
+
+  @impl true
+  def handle_event("validate", _params, socket) do
+    {:noreply, socket}
+  end
+
+  @impl true
+  def handle_event("clear_source", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:state, :idle)
+     |> assign(:source, nil)
+     |> assign(:pipeline, fresh_pipeline())}
+  end
+
+  @impl true
+  def handle_event("select_cdn", %{"cdn" => cdn}, socket) do
+    {:noreply, assign(socket, :selected_cdn, parse_atom(cdn, ~w(cloudflare cloudinary imgix imagekit)a) || :cloudflare)}
+  end
+
+  @impl true
+  def handle_event("set_render_mode", %{"mode" => mode}, socket) do
+    new_mode = parse_atom(mode, ~w(image picture)a) || :image
+    {:noreply, assign(socket, :render_mode, new_mode)}
+  end
+
+  @impl true
+  def handle_event("toggle_picture_format", %{"format" => fmt}, socket) do
+    atom = parse_atom(fmt, ~w(avif webp jpeg png)a)
+
+    new_formats =
+      cond do
+        is_nil(atom) -> socket.assigns.picture_formats
+        atom in socket.assigns.picture_formats -> socket.assigns.picture_formats -- [atom]
+        true -> socket.assigns.picture_formats ++ [atom]
+      end
+
+    {:noreply, assign(socket, :picture_formats, new_formats)}
+  end
+
+  @impl true
+  def handle_event("update_control", params, socket) do
+    pipeline = update_pipeline(socket.assigns.pipeline, params)
+    {:noreply, assign(socket, :pipeline, pipeline)}
+  end
+
+  # ---- single-source control mutation ----------------------------
+  #
+  # Each rendered control posts a `phx-change="update_control"`
+  # event with `name=<field>` and `value=<new>`. We dispatch on
+  # the field name and mutate the corresponding op or output
+  # field on the pipeline. Unknown fields are ignored so the
+  # form can carry hidden inputs (CSRF, etc.) without blowing
+  # up.
+
+  defp update_pipeline(pipeline, %{"_target" => [field]} = params) do
+    apply_field(pipeline, field, Map.get(params, field))
+  end
+
+  defp update_pipeline(pipeline, _), do: pipeline
+
+  defp apply_field(p, "width", v), do: put_resize(p, :width, parse_int(v))
+  defp apply_field(p, "height", v), do: put_resize(p, :height, parse_int(v))
+  defp apply_field(p, "fit", v), do: put_resize(p, :fit, parse_atom(v, ~w(contain cover crop pad scale_down squeeze)a))
+  defp apply_field(p, "gravity", v), do: put_resize(p, :gravity, parse_atom(v, ~w(center auto face north south east west north_east north_west south_east south_west)a))
+  defp apply_field(p, "dpr", v), do: put_resize(p, :dpr, parse_int(v) || 1)
+  defp apply_field(p, "face_zoom", v), do: put_resize(p, :face_zoom, parse_float(v) || 0.0)
+  defp apply_field(p, "format", v), do: put_format(p, :type, parse_atom(v, ~w(auto jpeg png webp avif)a) || :auto)
+  defp apply_field(p, "quality", v), do: put_format(p, :quality, parse_int(v) || 80)
+  defp apply_field(p, "metadata", v), do: put_format(p, :metadata, parse_atom(v, ~w(keep none copyright)a) || :copyright)
+  defp apply_field(p, "blur", v), do: put_op(p, %Ops.Blur{sigma: parse_float(v) || 0.0})
+  defp apply_field(p, "sharpen", v), do: put_op(p, %Ops.Sharpen{sigma: parse_float(v) || 0.0})
+  defp apply_field(p, "brightness", v), do: put_adjust(p, :brightness, parse_float(v) || 1.0)
+  defp apply_field(p, "contrast", v), do: put_adjust(p, :contrast, parse_float(v) || 1.0)
+  defp apply_field(p, "saturation", v), do: put_adjust(p, :saturation, parse_float(v) || 1.0)
+  defp apply_field(p, "gamma", v), do: put_adjust(p, :gamma, parse_float(v) || 1.0)
+  defp apply_field(p, "vignette", v), do: put_op(p, %Ops.Vignette{strength: parse_float(v) || 0.0})
+  defp apply_field(p, "tint", v), do: put_tint(p, v)
+  defp apply_field(p, _, _), do: p
+
+  # Tint takes a hex colour like `#aabbcc` from a `<input type="color">`.
+  # Drop the op when the picker is in the unset state.
+  defp put_tint(pipeline, "#000000"), do: drop_op(pipeline, Ops.Tint)
+  defp put_tint(pipeline, ""), do: drop_op(pipeline, Ops.Tint)
+  defp put_tint(pipeline, nil), do: drop_op(pipeline, Ops.Tint)
+  defp put_tint(pipeline, "#" <> _ = hex), do: put_op(pipeline, %Ops.Tint{color: hex_to_rgb(hex)})
+  defp put_tint(pipeline, _), do: pipeline
+
+  defp drop_op(pipeline, module) do
+    {_old, others} = pop_op(pipeline.ops, module)
+    %{pipeline | ops: others}
+  end
+
+  defp hex_to_rgb("#" <> <<r::binary-2, g::binary-2, b::binary-2>>) do
+    [String.to_integer(r, 16), String.to_integer(g, 16), String.to_integer(b, 16)]
+  end
+
+  defp hex_to_rgb(_), do: [0, 0, 0]
+
+  defp parse_int(""), do: nil
+  defp parse_int(nil), do: nil
+  defp parse_int(s) when is_binary(s), do: case(Integer.parse(s), do: ({n, _} -> n; _ -> nil))
+  defp parse_int(n) when is_integer(n), do: n
+
+  defp parse_float(""), do: nil
+  defp parse_float(nil), do: nil
+  defp parse_float(s) when is_binary(s), do: case(Float.parse(s), do: ({f, _} -> f; _ -> nil))
+  defp parse_float(n) when is_number(n), do: n * 1.0
+
+  defp parse_atom("", _allowed), do: nil
+  defp parse_atom(nil, _allowed), do: nil
+
+  defp parse_atom(s, allowed) when is_binary(s) do
+    Enum.find(allowed, fn a -> Atom.to_string(a) == s end)
+  end
+
+  # ---- IR mutators ------------------------------------------------
+
+  defp put_resize(pipeline, field, value) do
+    {resize, others} = pop_op(pipeline.ops, Ops.Resize)
+    resize = Map.put(resize || %Ops.Resize{}, field, value)
+    %{pipeline | ops: [resize | others]}
+  end
+
+  defp put_adjust(pipeline, field, value) do
+    {adjust, others} = pop_op(pipeline.ops, Ops.Adjust)
+    adjust = Map.put(adjust || %Ops.Adjust{}, field, value)
+    %{pipeline | ops: [adjust | others]}
+  end
+
+  defp put_format(pipeline, field, value) do
+    output = Map.put(pipeline.output || %Ops.Format{}, field, value)
+    %{pipeline | output: output}
+  end
+
+  # Insert / replace a single-instance op (Blur, Sharpen, etc.).
+  defp put_op(pipeline, %module{} = op) do
+    {_old, others} = pop_op(pipeline.ops, module)
+    %{pipeline | ops: [op | others]}
+  end
+
+  defp pop_op(ops, module) do
+    {match, rest} = Enum.split_with(ops, fn o -> o.__struct__ == module end)
+    {List.first(match), rest}
+  end
+
+  defp handle_progress(:source_image, entry, socket) do
+    if entry.done? do
+      # `Uploads.store_path/2` returns `{:ok, map}`; unwrap inside the
+      # closure so the value handed back to LiveView is `{:ok, map}`
+      # (consume_uploaded_entry unwraps once and returns `map`).
+      stored =
+        consume_uploaded_entry(socket, entry, fn %{path: tmp_path} ->
+          {:ok, stored_map} = Uploads.store_path(tmp_path, entry.client_name)
+          {:ok, stored_map}
+        end)
+
+      source = build_source(stored)
+
+      {:noreply,
+       socket
+       |> assign(:state, :ready)
+       |> assign(:source, source)
+       |> assign(:pipeline, fresh_pipeline())}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  # Public so the rest of the LiveView (and tests) build sources
+  # the same way. Lives inline rather than under a separate module
+  # because no other caller needs it.
+  defp build_source(%{filename: filename, size: size, path: path}) do
+    %{
+      filename: filename,
+      path: "/" <> filename,
+      url: "/uploads/" <> filename,
+      size: size,
+      disk_path: path
+    }
+  end
+
+  defp fresh_pipeline do
+    %Pipeline{
+      ops: [%Ops.Resize{width: 600, fit: :contain}],
+      output: %Ops.Format{type: :auto, quality: 80}
+    }
+  end
+
+  @impl true
+  def render(assigns) do
+    ~H"""
+    <div style="min-height:100vh">
+      <header style="position:sticky;top:0;z-index:10;background:var(--ip-surface);border-bottom:1px solid var(--ip-border);padding:12px 20px;">
+        <div style="max-width:1400px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <img src={~p"/images/logo.jpg"} alt="" width="28" height="28" style="display:block;border-radius:6px;" />
+            <h1 style="margin:0;font-size:16px;font-weight:600;letter-spacing:0.01em;">
+              <a
+                href="https://github.com/elixir-image"
+                target="_blank"
+                rel="noopener"
+                class="ip-heading-link"
+              >Image</a>
+              <a
+                href="https://github.com/elixir-image/image_playground"
+                target="_blank"
+                rel="noopener"
+                class="ip-heading-link"
+              >Playground</a>
+            </h1>
+          </div>
+          <p class="ip-text-dim" style="margin:0;font-size:13px;">
+            Drop an image, tweak transforms, copy URLs and HEEx.
+          </p>
+        </div>
+      </header>
+
+      <main style="max-width:1400px;margin:0 auto;padding:24px 20px;">
+        <%= case @state do %>
+          <% :idle -> %>
+            {render_drop_zone(assigns)}
+          <% :ready -> %>
+            {render_workbench(assigns)}
+        <% end %>
+      </main>
+    </div>
+    """
+  end
+
+  defp render_drop_zone(assigns) do
+    ~H"""
+    <form
+      phx-change="validate"
+      phx-submit="validate"
+      phx-drop-target={@uploads.source_image.ref}
+      class="ip-dropzone"
+    >
+      <label for={@uploads.source_image.ref} style="cursor:pointer;display:block;">
+        <div style="font-size:28px;font-weight:600;margin-bottom:12px;">Drop an image here</div>
+        <div class="ip-text-dim" style="font-size:13px;margin-bottom:24px;">
+          or click to choose a file — JPEG, PNG, GIF, WebP, AVIF up to 10 MB
+        </div>
+        <.live_file_input upload={@uploads.source_image} class="hidden" />
+        <div style="display:inline-block;padding:8px 20px;border-radius:8px;background:var(--ip-accent);color:#0b0d10;font-weight:600;font-size:13px;">
+          Choose file
+        </div>
+      </label>
+
+      <div :for={err <- upload_errors(@uploads.source_image)} style="color:#ef4444;font-size:13px;margin-top:16px;">
+        {error_to_string(err)}
+      </div>
+    </form>
+    """
+  end
+
+  defp render_workbench(assigns) do
+    pipeline = assigns.pipeline
+    source_path = assigns.source.path
+
+    # The same per-provider URL is used for the URL panel row and
+    # — when its row is selected — by the rendered `<.image>`
+    # below. Each is built with its mount path as `:host` so the
+    # forwarded `image_plug` mounts (see router.ex) match what
+    # the projector emits.
+    cdn_urls = [
+      {:cloudflare, "Cloudflare",
+       URL.cloudflare(pipeline, source_path: source_path, host: provider_host(:cloudflare))},
+      {:cloudinary, "Cloudinary",
+       URL.cloudinary(pipeline, source_path: source_path, host: provider_host(:cloudinary))},
+      {:imgix, "imgix",
+       URL.imgix(pipeline, source_path: source_path, host: provider_host(:imgix))},
+      {:imagekit, "ImageKit",
+       URL.imagekit(pipeline, source_path: source_path, host: provider_host(:imagekit))}
+    ]
+
+    selected_url =
+      Enum.find_value(cdn_urls, fn {id, _, url} ->
+        if id == assigns.selected_cdn, do: url
+      end) || elem(hd(cdn_urls), 2)
+
+    image_attrs = pipeline_to_image_attrs(pipeline)
+
+    assigns =
+      assigns
+      |> assign(:cdn_urls, cdn_urls)
+      |> assign(:preview_url, selected_url)
+      |> assign(:image_attrs, image_attrs)
+      |> assign(:provider_host, provider_host(assigns.selected_cdn))
+      |> assign(
+        :heex_snippet,
+        heex_snippet(
+          assigns.render_mode,
+          image_attrs,
+          source_path,
+          assigns.selected_cdn,
+          assigns.picture_formats
+        )
+      )
+
+    ~H"""
+    <div style="display:grid;grid-template-columns:320px 1fr;gap:24px;">
+      <aside style="display:flex;flex-direction:column;gap:16px;">
+        {render_source_card(assigns)}
+        {render_render_mode_card(assigns)}
+        {render_controls(assigns)}
+      </aside>
+
+      <section style="display:flex;flex-direction:column;gap:24px;min-width:0;">
+        {render_preview(assigns)}
+        {render_code_panel(assigns)}
+        {render_url_panel(assigns)}
+      </section>
+    </div>
+    """
+  end
+
+  # ---- pipeline value readers (for control defaults) -------------
+
+  defp current_resize(pipeline) do
+    Enum.find(pipeline.ops, %Ops.Resize{}, fn o -> o.__struct__ == Ops.Resize end)
+  end
+
+  defp current_adjust(pipeline) do
+    Enum.find(pipeline.ops, %Ops.Adjust{}, fn o -> o.__struct__ == Ops.Adjust end)
+  end
+
+  defp current_op(pipeline, module, default) do
+    Enum.find(pipeline.ops, default, fn o -> o.__struct__ == module end)
+  end
+
+  defp current_format(%Pipeline{output: nil}), do: %Ops.Format{type: :auto, quality: 80}
+  defp current_format(%Pipeline{output: f}), do: f
+
+  defp render_controls(assigns) do
+    assigns =
+      assigns
+      |> assign(:resize, current_resize(assigns.pipeline))
+      |> assign(:adjust, current_adjust(assigns.pipeline))
+      |> assign(:format, current_format(assigns.pipeline))
+      |> assign(:blur, current_op(assigns.pipeline, Ops.Blur, %Ops.Blur{sigma: 0.0}))
+      |> assign(:sharpen, current_op(assigns.pipeline, Ops.Sharpen, %Ops.Sharpen{sigma: 0.0}))
+      |> assign(:vignette, current_op(assigns.pipeline, Ops.Vignette, %Ops.Vignette{strength: 0.0}))
+      |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
+
+    ~H"""
+    <form phx-change="update_control" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
+      <p class="ip-section-title" style="margin:0;">Resize</p>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <label style="display:block;">
+          <span class="ip-text-dim" style="font-size:11px;">Width</span>
+          <input type="number" name="width" value={@resize.width} min="1" class="ip-input" style="margin-top:4px;" />
+        </label>
+        <label style="display:block;">
+          <span class="ip-text-dim" style="font-size:11px;">Height</span>
+          <input type="number" name="height" value={@resize.height} min="1" class="ip-input" style="margin-top:4px;" />
+        </label>
+      </div>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Fit</span>
+        <select name="fit" class="ip-select" style="margin-top:4px;">
+          <option :for={f <- ~w(contain cover crop pad scale_down squeeze)} value={f} selected={to_string(@resize.fit) == f}>{f}</option>
+        </select>
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Gravity</span>
+        <select name="gravity" class="ip-select" style="margin-top:4px;">
+          <option :for={g <- ~w(center auto face north south east west north_east north_west south_east south_west)} value={g} selected={to_string(@resize.gravity) == g}>{g}</option>
+        </select>
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">DPR ({@resize.dpr || 1})</span>
+        <input type="range" name="dpr" min="1" max="3" step="1" value={@resize.dpr || 1} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;" title="Only takes effect with gravity=face">
+        <span class="ip-text-dim" style="font-size:11px;">
+          Face zoom ({float_label(@resize.face_zoom || 0.0)})
+          <span :if={@resize.gravity != :face} class="ip-text-faint">— set gravity=face</span>
+        </span>
+        <input type="range" name="face_zoom" min="0" max="1" step="0.05" value={@resize.face_zoom || 0.0} style="margin-top:8px;" />
+      </label>
+
+      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Format</p>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Type</span>
+        <select name="format" class="ip-select" style="margin-top:4px;">
+          <option :for={t <- ~w(auto jpeg png webp avif)} value={t} selected={to_string(@format.type) == t}>{t}</option>
+        </select>
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Quality ({@format.quality || 80})</span>
+        <input type="range" name="quality" min="1" max="100" step="1" value={@format.quality || 80} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Metadata</span>
+        <select name="metadata" class="ip-select" style="margin-top:4px;">
+          <option :for={m <- ~w(keep none copyright)} value={m} selected={to_string(@format.metadata) == m}>{m}</option>
+        </select>
+      </label>
+
+      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Effects</p>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Blur σ ({float_label(@blur.sigma)})</span>
+        <input type="range" name="blur" min="0" max="50" step="0.5" value={@blur.sigma} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Sharpen σ ({float_label(@sharpen.sigma)})</span>
+        <input type="range" name="sharpen" min="0" max="10" step="0.1" value={@sharpen.sigma} style="margin-top:8px;" />
+      </label>
+
+      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">
+        Stylize
+      </p>
+      <p class="ip-text-faint" style="margin:0;font-size:10px;line-height:1.4;">
+        Vignette is only expressible in Cloudinary's URL grammar; tint only in
+        imgix's <code style="font-family:ui-monospace,monospace;">monochrome=</code>.
+        Other URLs drop them silently.
+      </p>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Vignette ({float_label(@vignette.strength)})</span>
+        <input type="range" name="vignette" min="0" max="1" step="0.05" value={@vignette.strength} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:flex;align-items:center;gap:8px;">
+        <span class="ip-text-dim" style="font-size:11px;flex:1;">Tint colour</span>
+        <input type="color" name="tint" value={tint_hex(@tint)} style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;" />
+      </label>
+
+      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Adjust</p>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Brightness ({float_label(@adjust.brightness)})</span>
+        <input type="range" name="brightness" min="0" max="2" step="0.05" value={@adjust.brightness} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Contrast ({float_label(@adjust.contrast)})</span>
+        <input type="range" name="contrast" min="0" max="2" step="0.05" value={@adjust.contrast} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Saturation ({float_label(@adjust.saturation)})</span>
+        <input type="range" name="saturation" min="0" max="2" step="0.05" value={@adjust.saturation} style="margin-top:8px;" />
+      </label>
+
+      <label style="display:block;">
+        <span class="ip-text-dim" style="font-size:11px;">Gamma ({float_label(@adjust.gamma)})</span>
+        <input type="range" name="gamma" min="0.1" max="3" step="0.05" value={@adjust.gamma} style="margin-top:8px;" />
+      </label>
+    </form>
+    """
+  end
+
+  defp float_label(nil), do: "—"
+  defp float_label(n) when is_number(n), do: :erlang.float_to_binary(n * 1.0, decimals: 2)
+
+  # The `<input type="color">` element wants a #rrggbb string.
+  # Tint can hold either a hex string (from a previous color
+  # event) or an [r, g, b] list (when set programmatically).
+  defp tint_hex(%Ops.Tint{color: "#" <> _ = hex}), do: hex
+
+  defp tint_hex(%Ops.Tint{color: [r, g, b]}) do
+    "#" <>
+      ([r, g, b]
+       |> Enum.map_join("", fn n ->
+         n |> Integer.to_string(16) |> String.pad_leading(2, "0")
+       end))
+  end
+
+  defp tint_hex(_), do: "#000000"
+
+  # Build a filename for the Download button. Tags the original
+  # stem with the provider (so a user comparing all four CDNs
+  # ends up with `cat-cloudflare.webp`, `cat-imgix.webp`, …) and
+  # uses the requested format extension when set, otherwise the
+  # original.
+  defp download_filename(provider, source_filename, image_attrs) do
+    stem = Path.rootname(source_filename)
+    ext = format_ext(image_attrs[:format]) || Path.extname(source_filename)
+    "#{stem}-#{provider}#{ext}"
+  end
+
+  defp format_ext(:jpeg), do: ".jpg"
+  defp format_ext(:png), do: ".png"
+  defp format_ext(:webp), do: ".webp"
+  defp format_ext(:avif), do: ".avif"
+  defp format_ext(_), do: nil
+
+  defp render_render_mode_card(assigns) do
+    ~H"""
+    <div class="ip-card" style="display:flex;flex-direction:column;gap:12px;">
+      <p class="ip-section-title" style="margin:0;">Render mode</p>
+
+      <div style="display:flex;gap:8px;">
+        <button
+          type="button"
+          phx-click="set_render_mode"
+          phx-value-mode="image"
+          class={["ip-button", if(@render_mode == :image, do: "active", else: "")]}
+          style={
+            if(@render_mode == :image,
+              do: "border-color:var(--ip-accent);",
+              else: ""
+            )
+          }
+        >
+          &lt;.image&gt;
+        </button>
+        <button
+          type="button"
+          phx-click="set_render_mode"
+          phx-value-mode="picture"
+          class={["ip-button", if(@render_mode == :picture, do: "active", else: "")]}
+          style={
+            if(@render_mode == :picture,
+              do: "border-color:var(--ip-accent);",
+              else: ""
+            )
+          }
+        >
+          &lt;.picture&gt;
+        </button>
+      </div>
+
+      <%= if @render_mode == :picture do %>
+        <p class="ip-section-title" style="margin:8px 0 0 0;">Picture sources</p>
+        <p class="ip-text-faint" style="margin:0;font-size:11px;">
+          Each format becomes a <code style="font-family:ui-monospace,monospace;">&lt;source srcset&gt;</code> row.
+          The fallback <code style="font-family:ui-monospace,monospace;">&lt;img&gt;</code> uses the Format select if set, otherwise the original.
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button
+            :for={fmt <- ~w(avif webp jpeg png)a}
+            type="button"
+            phx-click="toggle_picture_format"
+            phx-value-format={Atom.to_string(fmt)}
+            class="ip-button"
+            style={
+              if(fmt in @picture_formats,
+                do: "border-color:var(--ip-accent);background:color-mix(in srgb, var(--ip-accent) 10%, var(--ip-surface-2));",
+                else: ""
+              )
+            }
+          >
+            {fmt}
+          </button>
+        </div>
+      <% end %>
+    </div>
+    """
+  end
+
+  defp render_source_card(assigns) do
+    ~H"""
+    <div class="ip-card">
+      <p class="ip-section-title" style="margin:0 0 8px 0;">Source</p>
+      <p style="margin:0;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;">{@source.filename}</p>
+      <p class="ip-text-faint" style="margin:4px 0 0 0;font-size:11px;">{format_bytes(@source.size)}</p>
+      <button
+        type="button"
+        phx-click="clear_source"
+        class="ip-text-dim"
+        style="margin-top:16px;background:transparent;border:0;padding:0;font-size:12px;text-decoration:underline;cursor:pointer;"
+      >
+        Drop a different image
+      </button>
+    </div>
+    """
+  end
+
+  # ---- HEEx snippet generation ------------------------------------
+  #
+  # The snippet is a faithful serialization of the same
+  # `Image.Components.image/1` call that renders the live
+  # transformed preview. The two share `pipeline_to_image_attrs/1`
+  # so they cannot drift.
+
+  defp heex_snippet(:image, image_attrs, source_path, provider, _formats) do
+    snippet_for("Image.Components.image", image_attrs, source_path, provider, [])
+  end
+
+  defp heex_snippet(:picture, image_attrs, source_path, provider, formats) do
+    extra =
+      case formats do
+        [] -> []
+        list -> [{:formats, list}]
+      end
+
+    snippet_for("Image.Components.picture", image_attrs, source_path, provider, extra)
+  end
+
+  defp snippet_for(component, image_attrs, source_path, provider, extras) do
+    host = provider_host(provider)
+    host_line = if host == "", do: "", else: ~s(  host="#{host}"\n)
+
+    attrs_text =
+      (image_attrs ++ extras)
+      |> Enum.map(fn {k, v} -> ~s(  #{k}=#{format_attr(v)}) end)
+      |> Enum.join("\n")
+
+    """
+    <#{component}
+      src=\"#{source_path}\"
+      provider={:#{provider}}
+    #{host_line}#{attrs_text}
+    />
+    """
+  end
+
+  # Map provider atom → mount-path host. Mirrors the four
+  # `forward` declarations in `router.ex`. The Cloudflare URL
+  # projector adds `/cdn-cgi/image/...` after the host; the
+  # other three projectors add their own per-provider segments
+  # after the host.
+  defp provider_host(:cloudflare), do: "/img"
+  defp provider_host(:cloudinary), do: "/cloudinary"
+  defp provider_host(:imgix), do: "/imgix"
+  defp provider_host(:imagekit), do: "/imagekit"
+
+  defp pipeline_to_image_attrs(pipeline) do
+    resize = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Resize end)
+    adjust = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Adjust end)
+    blur = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Blur end)
+    sharpen = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Sharpen end)
+    vignette = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Vignette end)
+    tint = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Tint end)
+    output = pipeline.output
+
+    []
+    |> attr_if(resize, :width, &Map.get(&1, :width))
+    |> attr_if(resize, :height, &Map.get(&1, :height))
+    |> attr_if(resize, :fit, &reject_default(Map.get(&1, :fit), :contain))
+    |> attr_if(resize, :gravity, &reject_default(Map.get(&1, :gravity), :center))
+    |> attr_if(resize, :dpr, &reject_default(Map.get(&1, :dpr), 1))
+    |> attr_if(resize, :face_zoom, &reject_default(Map.get(&1, :face_zoom), 0.0))
+    |> attr_if(output, :format, &reject_default(Map.get(&1, :type), :auto))
+    |> attr_if(output, :quality, &Map.get(&1, :quality))
+    |> attr_if(blur, :blur, &reject_default(Map.get(&1, :sigma), 0.0))
+    |> attr_if(sharpen, :sharpen, &reject_default(Map.get(&1, :sigma), 0.0))
+    |> attr_if(adjust, :brightness, &reject_default(Map.get(&1, :brightness), 1.0))
+    |> attr_if(adjust, :contrast, &reject_default(Map.get(&1, :contrast), 1.0))
+    |> attr_if(adjust, :saturation, &reject_default(Map.get(&1, :saturation), 1.0))
+    |> attr_if(adjust, :gamma, &reject_default(Map.get(&1, :gamma), 1.0))
+    |> attr_if(vignette, :vignette, &reject_default(Map.get(&1, :strength), 0.0))
+    |> attr_if(tint, :tint, &Map.get(&1, :color))
+  end
+
+  defp attr_if(acc, nil, _key, _fun), do: acc
+
+  defp attr_if(acc, struct, key, fun) do
+    case fun.(struct) do
+      nil -> acc
+      v -> acc ++ [{key, v}]
+    end
+  end
+
+  defp reject_default(value, default) when value == default, do: nil
+  defp reject_default(value, _default), do: value
+
+  defp format_attr(v) when is_binary(v), do: ~s("#{v}")
+  defp format_attr(v) when is_atom(v), do: "{:#{v}}"
+  defp format_attr(v) when is_integer(v), do: "{#{v}}"
+  defp format_attr(v) when is_float(v), do: "{#{:erlang.float_to_binary(v, decimals: 2)}}"
+
+  defp format_attr(list) when is_list(list) do
+    body = list |> Enum.map(&format_atom_or_value/1) |> Enum.join(", ")
+    "{[#{body}]}"
+  end
+
+  defp format_attr(v), do: "{#{inspect(v)}}"
+
+  defp format_atom_or_value(v) when is_atom(v), do: ":#{v}"
+  defp format_atom_or_value(v), do: inspect(v)
+
+  defp render_code_panel(assigns) do
+    ~H"""
+    <div class="ip-card-lg">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;">
+        <h2 class="ip-section-title" style="margin:0;">HEEx</h2>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <p class="ip-text-dim" style="margin:0;font-size:11px;">
+            Drop straight into a Phoenix template — needs <code style="font-family:ui-monospace,monospace;">image_components</code> in deps.
+          </p>
+          <button
+            type="button"
+            class="ip-button"
+            phx-hook="CopyToClipboard"
+            id="copy-heex-snippet"
+            data-copy-text={@heex_snippet}
+            style="font-size:11px;padding:4px 10px;"
+          >
+            Copy
+          </button>
+        </div>
+      </div>
+      <pre class="ip-code"><code>{@heex_snippet}</code></pre>
+    </div>
+    """
+  end
+
+  defp render_url_panel(assigns) do
+    ~H"""
+    <div class="ip-card-lg">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:12px;">
+        <h2 class="ip-section-title" style="margin:0;">URLs</h2>
+        <p class="ip-text-dim" style="margin:0;font-size:11px;">
+          Click a row to use it as the live preview source.
+        </p>
+      </div>
+
+      <ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;">
+        <li :for={{id, label, url} <- @cdn_urls} style="margin:0;position:relative;">
+          <button
+            type="button"
+            phx-click="select_cdn"
+            phx-value-cdn={id}
+            class={["ip-url-row", if(@selected_cdn == id, do: "active", else: "")]}
+          >
+            <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
+              <span class="ip-section-title">{label}</span>
+              <span class="ip-text-faint" style="font-size:10px;">{byte_size(url)} B</span>
+            </div>
+            <p style="margin:4px 0 0 0;padding-right:60px;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;">
+              {url}
+            </p>
+          </button>
+          <button
+            type="button"
+            class="ip-button"
+            phx-hook="CopyToClipboard"
+            id={"copy-#{id}"}
+            data-copy-text={url}
+            style="position:absolute;top:10px;right:10px;font-size:10px;padding:3px 8px;"
+          >
+            Copy
+          </button>
+        </li>
+      </ul>
+    </div>
+    """
+  end
+
+  defp render_preview(assigns) do
+    # The transformed `<img>` is rendered by `Image.Components.image/1`
+    # — the same component the snippet panel below shows. The
+    # attribute set is computed once in render_workbench and
+    # passed in via `@image_attrs`.
+    ~H"""
+    <div class="ip-card-lg">
+      <h2 class="ip-section-title" style="margin:0 0 16px 0;">Preview</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;">
+        <div>
+          <p class="ip-text-dim" style="margin:0 0 8px 0;font-size:11px;">Original</p>
+          <img src={@source.url} style="border-radius:8px;width:100%;display:block;" />
+        </div>
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px;">
+            <p class="ip-text-dim" style="margin:0;font-size:11px;">
+              Transformed <span class="ip-text-faint">({@render_mode})</span>
+            </p>
+            <a
+              href={@preview_url}
+              download={download_filename(@selected_cdn, @source.filename, @image_attrs)}
+              class="ip-button"
+              style="font-size:10px;padding:3px 8px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;"
+              title="Download the transformed image"
+            >
+              <span>↓</span> Download
+            </a>
+          </div>
+          <%= if @render_mode == :picture do %>
+            <.picture
+              src={@source.path}
+              provider={@selected_cdn}
+              host={@provider_host}
+              formats={@picture_formats}
+              style="border-radius:8px;width:100%;display:block;"
+              {@image_attrs}
+            />
+          <% else %>
+            <.image
+              src={@source.path}
+              provider={@selected_cdn}
+              host={@provider_host}
+              style="border-radius:8px;width:100%;display:block;"
+              {@image_attrs}
+            />
+          <% end %>
+        </div>
+      </div>
+      <p class="ip-text-dim" style="margin:16px 0 0 0;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;">
+        {@preview_url}
+      </p>
+    </div>
+    """
+  end
+
+  defp error_to_string(:too_large), do: "File is larger than 10 MB"
+  defp error_to_string(:too_many_files), do: "Drop one image at a time"
+  defp error_to_string(:not_accepted), do: "Only JPEG, PNG, GIF, WebP, AVIF"
+  defp error_to_string(other), do: to_string(other)
+
+  defp format_bytes(n) when n < 1024, do: "#{n} B"
+  defp format_bytes(n) when n < 1_048_576, do: "#{Float.round(n / 1024, 1)} KB"
+  defp format_bytes(n), do: "#{Float.round(n / 1_048_576, 1)} MB"
+end

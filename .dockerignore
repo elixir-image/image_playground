@@ -1,0 +1,21 @@
+# Build artifacts (each sibling lib has its own).
+**/_build
+**/deps
+**/.elixir_ls
+**/.fetch
+**/erl_crash.dump
+**/cover
+
+# Editor / OS noise.
+**/.DS_Store
+**/.idea
+**/.vscode
+
+# Local test / scratch.
+**/priv/uploads/*
+!**/priv/uploads/.gitkeep
+
+# Git / CI metadata not needed at build time.
+**/.git
+**/.github
+**/CHANGELOG*.md~

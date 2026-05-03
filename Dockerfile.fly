@@ -1,0 +1,139 @@
+# syntax=docker/dockerfile:1.7
+#
+# image_playground — slim variant for fly.io / Cloud Run / any
+# per-MB-priced host. Differs from the kitchen-sink `Dockerfile`
+# in two ways:
+#
+#   1. **Hex deps, not sibling checkouts.** Build context is the
+#      `image_playground/` directory itself, not the parent dir
+#      with all sibling repos. The four image-org libs
+#      (`image`, `image_plug`, `image_vision`, `image_components`)
+#      are pulled from Hex. **Requires those libs to be
+#      published.**
+#
+#   2. **Lean libvips formats.** Drops Poppler (PDF), CFITSIO
+#      (FITS), MatIO (Matlab), OpenSlide (medical pathology).
+#      Keeps everything the playground actually emits — JPEG,
+#      PNG, GIF, WebP, AVIF, plus libpango/librsvg2 for text /
+#      SVG ops. Approximate image size: 600 MB vs 745 MB for
+#      the full Dockerfile.
+#
+# Build (from this directory):
+#     docker build -f Dockerfile.fly -t image_playground:fly .
+#
+# Or via fly.io: `fly deploy` reads the matching `fly.toml`.
+
+# ---- Stage 1: builder --------------------------------------------------
+FROM hexpm/elixir:1.18.0-erlang-27.2-debian-bookworm-20260421-slim AS builder
+
+ENV MIX_ENV=prod \
+    LANG=C.UTF-8 \
+    DEBIAN_FRONTEND=noninteractive \
+    VIPS_VERSION=8.16.0
+
+# Build deps for: libvips (with libheif/libaom for AVIF), Ortex's
+# Rust NIF (rustup is installed below), Phoenix asset deploy.
+# Notably absent vs the full Dockerfile: libpoppler-glib-dev,
+# libcfitsio-dev, libmatio-dev, libopenslide-dev. The playground
+# never produces output in those formats; libvips compiles
+# without them.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential pkg-config curl ca-certificates git unzip cmake \
+      meson ninja-build python3 \
+      libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev libwebp-dev \
+      libtiff-dev libgif-dev libexif-dev liblcms2-dev libfftw3-dev \
+      libgsf-1-dev liborc-0.4-dev libimagequant-dev \
+      libheif-dev libaom-dev libde265-dev libx265-dev \
+      librsvg2-dev libpango1.0-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Rust toolchain — required by Ortex's Rustler NIF (which embeds
+# the ONNX runtime).
+ENV PATH=/root/.cargo/bin:$PATH \
+    RUSTUP_HOME=/root/.rustup \
+    CARGO_HOME=/root/.cargo
+
+RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal \
+    && rustc --version && cargo --version
+
+# Build libvips from source so AVIF write works on bookworm
+# (the bookworm package ships an older libvips with patchy
+# HEIF/AVIF detection). Identical to the full Dockerfile.
+RUN curl -fsSL https://github.com/libvips/libvips/releases/download/v${VIPS_VERSION}/vips-${VIPS_VERSION}.tar.xz \
+      | tar -xJf - -C /tmp \
+    && cd /tmp/vips-${VIPS_VERSION} \
+    && meson setup build --prefix=/usr --buildtype=release -Ddeprecated=false \
+    && cd build \
+    && ninja -j"$(nproc)" \
+    && ninja install \
+    && ldconfig \
+    && rm -rf /tmp/vips-${VIPS_VERSION}
+
+WORKDIR /app
+
+# Hex / rebar bootstrap, then deps from Hex (no sibling-checkout
+# overrides — `mix.exs`'s `image_dep_with_path/2` falls back to
+# the published version when no `../<name>` is present).
+COPY mix.exs mix.lock ./
+COPY config config
+
+RUN mix local.hex --force && mix local.rebar --force \
+    && mix deps.get --only prod \
+    && mix deps.compile
+
+# App source, assets, then compile + asset deploy + release.
+COPY priv priv
+COPY lib lib
+COPY assets assets
+
+# Same ordering as the full Dockerfile: `mix compile` first so
+# Phoenix 1.8's colocated-hooks JS bundle is generated before
+# esbuild tries to resolve it; then `assets.deploy`; then
+# `release`.
+RUN mix compile \
+    && mix assets.setup --if-missing \
+    && mix assets.deploy \
+    && mix release --quiet --overwrite
+
+# ---- Stage 2: runtime --------------------------------------------------
+FROM debian:bookworm-slim AS runtime
+
+ENV LANG=C.UTF-8 \
+    DEBIAN_FRONTEND=noninteractive \
+    PORT=4000 \
+    PHX_HOST=localhost \
+    PHX_SERVER=true \
+    UPLOAD_DIR=/data/uploads \
+    IMAGE_VISION_CACHE_DIR=/data/models
+
+# Runtime libs only. Same exclusions as the builder stage.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libstdc++6 libtinfo6 libgcc-s1 zlib1g libssl3 libncurses6 \
+      libglib2.0-0 libexpat1 libjpeg62-turbo libpng16-16 libwebp7 \
+      libtiff6 libgif7 libexif12 liblcms2-2 libfftw3-double3 \
+      libgsf-1-114 liborc-0.4-0 libimagequant0 \
+      libheif1 libaom3 libde265-0 libx265-199 \
+      librsvg2-2 libpango-1.0-0 \
+      ca-certificates curl tini \
+    && rm -rf /var/lib/apt/lists/*
+
+# Bring in libvips compiled in the builder stage.
+COPY --from=builder /usr/lib/libvips* /usr/lib/
+COPY --from=builder /usr/lib/pkgconfig/vips* /usr/lib/pkgconfig/
+COPY --from=builder /usr/include/vips /usr/include/vips
+COPY --from=builder /usr/bin/vips* /usr/bin/
+RUN ldconfig
+
+# The release.
+WORKDIR /app
+COPY --from=builder /app/_build/prod/rel/image_playground ./
+
+# Persistent volume — uploads + face-detection model cache. The
+# matching `fly.toml` mounts a single 3 GB volume at `/data` and
+# both env vars above point inside it.
+RUN mkdir -p /data/uploads /data/models
+VOLUME ["/data"]
+
+EXPOSE 4000
+ENTRYPOINT ["/usr/bin/tini", "--"]
+CMD ["bin/image_playground", "start"]
