@@ -78,7 +78,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   @impl true
   def handle_event("select_cdn", %{"cdn" => cdn}, socket) do
-    {:noreply, assign(socket, :selected_cdn, parse_atom(cdn, ~w(cloudflare cloudinary imgix imagekit)a) || :cloudflare)}
+    {:noreply, assign(socket, :selected_cdn, parse_atom(cdn, ~w(cloudflare cloudinary imgix imagekit iiif)a) || :cloudflare)}
   end
 
   @impl true
@@ -334,7 +334,9 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       {:imgix, "imgix",
        URL.imgix(pipeline, source_path: source_path, host: provider_host(:imgix))},
       {:imagekit, "ImageKit",
-       URL.imagekit(pipeline, source_path: source_path, host: provider_host(:imagekit))}
+       URL.imagekit(pipeline, source_path: source_path, host: provider_host(:imagekit))},
+      {:iiif, "IIIF",
+       URL.iiif(pipeline, source_path: source_path, host: provider_host(:iiif))}
     ]
 
     selected_url =
@@ -690,6 +692,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   defp provider_host(:cloudinary), do: "/cloudinary"
   defp provider_host(:imgix), do: "/imgix"
   defp provider_host(:imagekit), do: "/imagekit"
+  # IIIF — the projector default `iiif_prefix` is `/iiif/3` and the
+  # router forwards the IIIF provider at `/iiif/3` with
+  # `endpoint: ""`, so we leave `host` empty and let the projector
+  # add the prefix.
+  defp provider_host(:iiif), do: ""
 
   defp pipeline_to_image_attrs(pipeline) do
     resize = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Resize end)

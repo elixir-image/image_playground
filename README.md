@@ -1,8 +1,8 @@
 # image_playground
 
-A Phoenix LiveView app that exercises the four-library [`elixir-image`](https://github.com/elixir-image) ecosystem end-to-end: drop an image, tweak transforms with sliders, and watch four CDN URLs and the equivalent `<.image>` / `<.picture>` HEEx update live next to a rendered preview.
+A Phoenix LiveView app that exercises the four-library [`elixir-image`](https://github.com/elixir-image) ecosystem end-to-end: drop an image, tweak transforms with sliders, and watch five URL grammars (Cloudflare Images, Cloudinary, imgix, ImageKit, and IIIF Image API 3.0) plus the equivalent `<.image>` / `<.picture>` HEEx update live next to a rendered preview.
 
-The same `image_plug` server that powers the four CDN endpoints in production runs in-process, so every URL the playground emits actually resolves through `image_components` → `image_plug` → `image` (libvips) → `image_vision` (face detection) and back to a real transformed image. There is no mock backend.
+The same `image_plug` server that powers the five endpoints in production runs in-process, so every URL the playground emits actually resolves through `image_components` → `image_plug` → `image` (libvips) → `image_vision` (face detection) and back to a real transformed image. There is no mock backend.
 
 ## What you get
 
@@ -10,7 +10,7 @@ The same `image_plug` server that powers the four CDN endpoints in production ru
 
 * **Single canonical IR.** A `%Image.Plug.Pipeline{}` is the source of truth. Every slider and dropdown mutates one field on the struct via `handle_event("update_control", …)`.
 
-* **Four URL projectors.** `Image.Components.URL.{cloudflare,cloudinary,imgix,imagekit}/2` emit one URL each from the same IR. The URL panel shows all four side by side with byte counts and copy buttons; clicking a row swaps the live preview to that provider.
+* **Five URL projectors.** `Image.Components.URL.{cloudflare,cloudinary,imgix,imagekit,iiif}/2` emit one URL each from the same IR. The URL panel shows all five side by side with byte counts and copy buttons; clicking a row swaps the live preview to that provider.
 
 * **Live HEEx snippet.** The same IR is serialised into a faithful `<Image.Components.image>` (or `<Image.Components.picture>`) call. The snippet you copy is literally what's painting the preview above it — they cannot drift.
 
@@ -143,7 +143,7 @@ lib/
     uploads.ex              # content-addressed disk store; reads :upload_dir
     uploads/cleaner.ex      # 24h-old upload pruner (GenServer)
   image_playground_web/
-    router.ex               # /, /img, /cloudinary, /imgix, /imagekit
+    router.ex               # /, /img, /cloudinary, /imgix, /imagekit, /iiif/3
     runtime_image_plug.ex   # wraps Image.Plug to resolve :source_resolver at request time
     endpoint.ex             # plug stack incl. /uploads static
     live/playground_live.ex # the single LV
@@ -168,13 +168,14 @@ GET  /img/cdn-cgi/image/...       Image.Plug — Cloudflare grammar
 GET  /cloudinary/<account>/...    Image.Plug — Cloudinary grammar
 GET  /imgix/<source>?<query>      Image.Plug — imgix grammar
 GET  /imagekit/<endpoint>/tr:...  Image.Plug — ImageKit grammar (endpoint stripped via :endpoint option)
+GET  /iiif/3/<id>/<region>/...    Image.Plug — IIIF Image API 3.0 grammar (incl. /info.json)
 ```
 
 ## Architecture notes
 
 The two design decisions that shape everything else:
 
-1. **One canonical IR, projected four ways.** A single `%Image.Plug.Pipeline{}` lives in `socket.assigns.pipeline`. Every control event mutates one field on it. The URL panel calls four projectors — `Image.Components.URL.{cloudflare,cloudinary,imgix,imagekit}/2` — over the same IR; the four URLs always describe the same intent. The HEEx snippet panel and the live `<.image>` call both consume the same `pipeline_to_image_attrs/1` derivation, so the snippet you see is literally the call rendering the preview above it.
+1. **One canonical IR, projected five ways.** A single `%Image.Plug.Pipeline{}` lives in `socket.assigns.pipeline`. Every control event mutates one field on it. The URL panel calls five projectors — `Image.Components.URL.{cloudflare,cloudinary,imgix,imagekit,iiif}/2` — over the same IR; the five URLs always describe the same intent (modulo per-grammar gaps — IIIF can't carry effects, gravity, or numeric quality, so its row stays static when those sliders move). The HEEx snippet panel and the live `<.image>` call both consume the same `pipeline_to_image_attrs/1` derivation, so the snippet you see is literally the call rendering the preview above it.
 
 2. **Real `image_plug` mounts, no mock.** Each provider is `forward`ed at the outermost path that needs to remain in `path_info` (e.g. `forward "/img"`, not `forward "/cdn-cgi/image"`). The provider URL parsers expect to see their natural path prefix in `path_info`; forwarding at the sub-prefix would strip those segments and every request would fail with `malformed_url`. The forwards go through `ImagePlaygroundWeb.RuntimeImagePlug`, a thin wrapper that resolves `:source_resolver` from `ImagePlayground.Uploads.dir/0` at request time — necessary because `forward` evaluates its options at compile time, which would otherwise bake in whatever the upload dir happened to be when the release was built (e.g. the builder stage's `/build/...`).
 

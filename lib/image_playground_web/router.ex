@@ -51,4 +51,13 @@ defmodule ImagePlaygroundWeb.Router do
 
   forward "/imgix", ImagePlaygroundWeb.RuntimeImagePlug,
     provider: {Image.Plug.Provider.Imgix, []}
+
+  # IIIF Image API 3.0. The default endpoint segment in
+  # `Image.Plug.Provider.IIIF` is `iiif/3`; we forward at `/iiif/3`
+  # and set `:endpoint` to `""` so the provider doesn't expect a
+  # second `iiif/3` segment in the path. (Equivalent: forward at
+  # `/` and leave the endpoint at its default — the chosen split
+  # keeps the URL the same as the canonical IIIF form.)
+  forward "/iiif/3", ImagePlaygroundWeb.RuntimeImagePlug,
+    provider: {Image.Plug.Provider.IIIF, [endpoint: ""]}
 end
