@@ -4,12 +4,14 @@
 # per-MB-priced host. Differs from the kitchen-sink `Dockerfile`
 # in two ways:
 #
-#   1. **Hex deps, not sibling checkouts.** Build context is the
+#   1. **Remote deps, not sibling checkouts.** Build context is the
 #      `image_playground/` directory itself, not the parent dir
-#      with all sibling repos. The four image-org libs
-#      (`image`, `image_plug`, `image_vision`, `image_components`)
-#      are pulled from Hex. **Requires those libs to be
-#      published.**
+#      with all sibling repos. `image`, `image_vision`, and `color`
+#      come from Hex; `image_plug` and `image_components` come from
+#      their `elixir-image/*` git repos (main branch), since they
+#      aren't on Hex yet. Make sure any local changes to those two
+#      have been pushed to GitHub before deploying — the build only
+#      sees what's on `origin/main`.
 #
 #   2. **Lean libvips formats.** Drops Poppler (PDF), CFITSIO
 #      (FITS), MatIO (Matlab), OpenSlide (medical pathology).

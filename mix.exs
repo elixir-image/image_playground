@@ -72,8 +72,8 @@ defmodule ImagePlayground.MixProject do
       # Optional but required for image_vision face detection
       # / background removal / classification at runtime.
       {:ortex, "~> 0.1"},
-      {:nx, "~> 0.10"},
-      {:exla, "~> 0.10"},
+      {:nx, "~> 0.12"},
+      {:exla, "~> 0.12"},
       {:nx_image, "~> 0.1"},
 
       # Image needs Nx-aware extras for k_means / palette /
@@ -86,19 +86,20 @@ defmodule ImagePlayground.MixProject do
   end
 
   # Prefer a sibling checkout of each image-org library when
-  # one exists at `../<name>`. Falls back to the published
-  # version constraint for downstream users.
+  # one exists at `../<name>`. Falls back to either the published
+  # Hex version or a git ref (for libs that aren't on Hex yet, or
+  # whose unreleased `main` is what the playground needs).
   defp image_dep(:image),
     do: image_dep_with_path("image", "~> 0.67")
 
   defp image_dep(:image_plug),
-    do: image_dep_with_path("image_plug", "~> 0.1")
+    do: image_dep_with_git("image_plug", "https://github.com/elixir-image/image_plug.git", "main")
 
   defp image_dep(:image_vision),
-    do: image_dep_with_path("image_vision", "~> 0.3")
+    do: image_dep_with_path("image_vision", "~> 0.2")
 
   defp image_dep(:image_components),
-    do: image_dep_with_path("image_components", "~> 0.1")
+    do: image_dep_with_git("image_components", "https://github.com/elixir-image/image_components.git", "main")
 
   defp image_dep(:color),
     do: image_dep_with_path("color", "~> 0.13")
@@ -108,6 +109,14 @@ defmodule ImagePlayground.MixProject do
       {String.to_atom(name), path: "../#{name}", override: true}
     else
       {String.to_atom(name), version}
+    end
+  end
+
+  defp image_dep_with_git(name, git_url, branch) do
+    if File.exists?(Path.join(__DIR__, "../#{name}/mix.exs")) do
+      {String.to_atom(name), path: "../#{name}", override: true}
+    else
+      {String.to_atom(name), git: git_url, branch: branch, override: true}
     end
   end
 
