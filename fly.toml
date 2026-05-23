@@ -36,9 +36,14 @@ kill_timeout = '10s'
   processes = ['app']
 
   [http_service.concurrency]
-    type = 'connections'
-    hard_limit = 50
-    soft_limit = 30
+    # `requests` counts active HTTP requests rather than open TCP
+    # connections — more accurate for short-lived chunked responses.
+    # Limits bumped from 30/50 to give burst headroom; the real
+    # mitigation is the phx-debounce on the playground sliders, this
+    # is defense in depth.
+    type = 'requests'
+    hard_limit = 200
+    soft_limit = 100
 
   [[http_service.checks]]
     interval = '30s'

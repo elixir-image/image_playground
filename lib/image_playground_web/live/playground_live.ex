@@ -426,17 +426,17 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
 
     ~H"""
-    <form phx-change="update_control" phx-debounce="250" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
+    <form phx-change="update_control" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
       <p class="ip-section-title" style="margin:0;">Resize</p>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <label style="display:block;">
           <span class="ip-text-dim" style="font-size:11px;">Width</span>
-          <input type="number" name="width" value={@resize.width} min="1" class="ip-input" style="margin-top:4px;" />
+          <input type="number" name="width" value={@resize.width} min="1" class="ip-input" style="margin-top:4px;" phx-debounce="400" />
         </label>
         <label style="display:block;">
           <span class="ip-text-dim" style="font-size:11px;">Height</span>
-          <input type="number" name="height" value={@resize.height} min="1" class="ip-input" style="margin-top:4px;" />
+          <input type="number" name="height" value={@resize.height} min="1" class="ip-input" style="margin-top:4px;" phx-debounce="400" />
         </label>
       </div>
 
@@ -456,7 +456,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">DPR ({@resize.dpr || 1})</span>
-        <input type="range" name="dpr" min="1" max="3" step="1" value={@resize.dpr || 1} style="margin-top:8px;" />
+        <input type="range" name="dpr" min="1" max="3" step="1" value={@resize.dpr || 1} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;" title="Only takes effect with gravity=face">
@@ -464,7 +464,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
           Face zoom ({float_label(@resize.face_zoom || 0.0)})
           <span :if={@resize.gravity != :face} class="ip-text-faint">— set gravity=face</span>
         </span>
-        <input type="range" name="face_zoom" min="0" max="1" step="0.05" value={@resize.face_zoom || 0.0} style="margin-top:8px;" />
+        <input type="range" name="face_zoom" min="0" max="1" step="0.05" value={@resize.face_zoom || 0.0} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Format</p>
@@ -478,7 +478,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Quality ({@format.quality || 80})</span>
-        <input type="range" name="quality" min="1" max="100" step="1" value={@format.quality || 80} style="margin-top:8px;" />
+        <input type="range" name="quality" min="1" max="100" step="1" value={@format.quality || 80} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;">
@@ -492,12 +492,12 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Blur σ ({float_label(@blur.sigma)})</span>
-        <input type="range" name="blur" min="0" max="50" step="0.5" value={@blur.sigma} style="margin-top:8px;" />
+        <input type="range" name="blur" min="0" max="50" step="0.5" value={@blur.sigma} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Sharpen σ ({float_label(@sharpen.sigma)})</span>
-        <input type="range" name="sharpen" min="0" max="10" step="0.1" value={@sharpen.sigma} style="margin-top:8px;" />
+        <input type="range" name="sharpen" min="0" max="10" step="0.1" value={@sharpen.sigma} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">
@@ -511,34 +511,34 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Vignette ({float_label(@vignette.strength)})</span>
-        <input type="range" name="vignette" min="0" max="1" step="0.05" value={@vignette.strength} style="margin-top:8px;" />
+        <input type="range" name="vignette" min="0" max="1" step="0.05" value={@vignette.strength} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:flex;align-items:center;gap:8px;">
         <span class="ip-text-dim" style="font-size:11px;flex:1;">Tint colour</span>
-        <input type="color" name="tint" value={tint_hex(@tint)} style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;" />
+        <input type="color" name="tint" value={tint_hex(@tint)} phx-debounce="400" style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;" />
       </label>
 
       <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Adjust</p>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Brightness ({float_label(@adjust.brightness)})</span>
-        <input type="range" name="brightness" min="0" max="2" step="0.05" value={@adjust.brightness} style="margin-top:8px;" />
+        <input type="range" name="brightness" min="0" max="2" step="0.05" value={@adjust.brightness} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Contrast ({float_label(@adjust.contrast)})</span>
-        <input type="range" name="contrast" min="0" max="2" step="0.05" value={@adjust.contrast} style="margin-top:8px;" />
+        <input type="range" name="contrast" min="0" max="2" step="0.05" value={@adjust.contrast} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Saturation ({float_label(@adjust.saturation)})</span>
-        <input type="range" name="saturation" min="0" max="2" step="0.05" value={@adjust.saturation} style="margin-top:8px;" />
+        <input type="range" name="saturation" min="0" max="2" step="0.05" value={@adjust.saturation} style="margin-top:8px;" phx-debounce="400" />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Gamma ({float_label(@adjust.gamma)})</span>
-        <input type="range" name="gamma" min="0.1" max="3" step="0.05" value={@adjust.gamma} style="margin-top:8px;" />
+        <input type="range" name="gamma" min="0.1" max="3" step="0.05" value={@adjust.gamma} style="margin-top:8px;" phx-debounce="400" />
       </label>
     </form>
     """
