@@ -1,8 +1,8 @@
 defmodule ImagePlaygroundWeb.PageControllerTest do
   use ImagePlaygroundWeb.ConnCase
 
-  test "GET /", %{conn: conn} do
+  test "GET / renders the Image Playground", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert html_response(conn, 200) =~ "Peace of mind from prototype to production"
+    assert html_response(conn, 200) =~ "Image Playground"
   end
 end

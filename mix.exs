@@ -63,11 +63,11 @@ defmodule ImagePlayground.MixProject do
       # The image org. Sibling-path overrides during local
       # development so unpublished work flows transparently;
       # the version constraints take effect when published.
-      image_dep(:image),
-      image_dep(:image_plug),
-      image_dep(:image_vision),
-      image_dep(:image_components),
-      image_dep(:color),
+      {:image, "~> 0.67"},
+      {:image_plug, "~> 0.1"},
+      {:image_vision, "~> 0.3"},
+      {:image_components, "~> 0.1"},
+      {:color, "~> 0.13"},
 
       # Optional but required for image_vision face detection
       # / background removal / classification at runtime.
@@ -83,41 +83,6 @@ defmodule ImagePlayground.MixProject do
       # HTTP source resolver in image_plug.
       {:req, "~> 0.5"}
     ]
-  end
-
-  # Prefer a sibling checkout of each image-org library when
-  # one exists at `../<name>`. Falls back to either the published
-  # Hex version or a git ref (for libs that aren't on Hex yet, or
-  # whose unreleased `main` is what the playground needs).
-  defp image_dep(:image),
-    do: image_dep_with_path("image", "~> 0.67")
-
-  defp image_dep(:image_plug),
-    do: image_dep_with_git("image_plug", "https://github.com/elixir-image/image_plug.git", "main")
-
-  defp image_dep(:image_vision),
-    do: image_dep_with_path("image_vision", "~> 0.2")
-
-  defp image_dep(:image_components),
-    do: image_dep_with_git("image_components", "https://github.com/elixir-image/image_components.git", "main")
-
-  defp image_dep(:color),
-    do: image_dep_with_path("color", "~> 0.13")
-
-  defp image_dep_with_path(name, version) do
-    if File.exists?(Path.join(__DIR__, "../#{name}/mix.exs")) do
-      {String.to_atom(name), path: "../#{name}", override: true}
-    else
-      {String.to_atom(name), version}
-    end
-  end
-
-  defp image_dep_with_git(name, git_url, branch) do
-    if File.exists?(Path.join(__DIR__, "../#{name}/mix.exs")) do
-      {String.to_atom(name), path: "../#{name}", override: true}
-    else
-      {String.to_atom(name), git: git_url, branch: branch, override: true}
-    end
   end
 
   # Aliases are shortcuts or tasks specific to the current project.

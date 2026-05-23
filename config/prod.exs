@@ -8,17 +8,18 @@ import Config
 config :image_playground, ImagePlaygroundWeb.Endpoint,
   cache_static_manifest: "priv/static/cache_manifest.json"
 
-# Force using SSL in production. This also sets the "strict-security-transport" header,
-# known as HSTS. If you have a health check endpoint, you may want to exclude it below.
-# Note `:force_ssl` is required to be set at compile-time.
-config :image_playground, ImagePlaygroundWeb.Endpoint,
-  force_ssl: [
-    rewrite_on: [:x_forwarded_proto],
-    exclude: [
-      # paths: ["/health"],
-      hosts: ["localhost", "127.0.0.1"]
-    ]
-  ]
+# HTTPS redirection is handled by the upstream proxy (e.g. fly.io's
+# `force_https = true` in fly.toml, Cloudflare's "Always Use HTTPS"),
+# not by Plug.SSL. Doing it in the app as well caused an infinite
+# 301 loop on fly.io: the proxy terminates TLS at the edge and
+# forwards to Bandit over plain HTTP, Plug.SSL saw HTTP and
+# redirected, the proxy forwarded the next attempt over HTTP again,
+# repeat.
+#
+# If you deploy somewhere without an HTTPS-terminating proxy, set
+# `force_ssl` here AND make sure the proxy's `x-forwarded-proto`
+# header is propagated unchanged so `rewrite_on: [:x_forwarded_proto]`
+# can recognise the upstream connection as HTTPS.
 
 # Do not print debug messages in production
 config :logger, level: :info

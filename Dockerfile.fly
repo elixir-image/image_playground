@@ -31,7 +31,8 @@ FROM hexpm/elixir:1.18.0-erlang-27.2-debian-bookworm-20260421-slim AS builder
 ENV MIX_ENV=prod \
     LANG=C.UTF-8 \
     DEBIAN_FRONTEND=noninteractive \
-    VIPS_VERSION=8.16.0
+    VIPS_VERSION=8.16.0 \
+    MAKEFLAGS=-j1
 
 # Build deps for: libvips (with libheif/libaom for AVIF), Ortex's
 # Rust NIF (rustup is installed below), Phoenix asset deploy.
