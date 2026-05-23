@@ -33,11 +33,16 @@ defmodule ImagePlaygroundWeb.Router do
   # the Docker container) rather than from whatever
   # `ImagePlayground.Uploads.dir/0` returned during `mix compile`.
   # See `ImagePlaygroundWeb.RuntimeImagePlug` for the rationale.
-  forward "/img", ImagePlaygroundWeb.RuntimeImagePlug,
-    provider: {Image.Plug.Provider.Cloudflare, []}
+  # Each provider mount is wrapped in `ImagePlaygroundWeb.DiskCache`
+  # so repeat slider sweeps over the same URL collapse to a
+  # `sendfile(2)` instead of re-running the libvips pipeline.
+  forward "/img", ImagePlaygroundWeb.DiskCache,
+    inner:
+      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudflare, []}}
 
-  forward "/cloudinary", ImagePlaygroundWeb.RuntimeImagePlug,
-    provider: {Image.Plug.Provider.Cloudinary, []}
+  forward "/cloudinary", ImagePlaygroundWeb.DiskCache,
+    inner:
+      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudinary, []}}
 
   # ImageKit URL form is `<host>/<endpoint>/tr:<opts>/<source>`.
   # The provider's parser doesn't auto-detect the endpoint
@@ -46,11 +51,14 @@ defmodule ImagePlaygroundWeb.Router do
   # Must match the `<endpoint>` segment the URL projector emits
   # — currently the placeholder `"demo"` (see
   # `Image.Components.URL.imagekit/2`).
-  forward "/imagekit", ImagePlaygroundWeb.RuntimeImagePlug,
-    provider: {Image.Plug.Provider.ImageKit, [endpoint: "demo"]}
+  forward "/imagekit", ImagePlaygroundWeb.DiskCache,
+    inner:
+      {ImagePlaygroundWeb.RuntimeImagePlug,
+       provider: {Image.Plug.Provider.ImageKit, [endpoint: "demo"]}}
 
-  forward "/imgix", ImagePlaygroundWeb.RuntimeImagePlug,
-    provider: {Image.Plug.Provider.Imgix, []}
+  forward "/imgix", ImagePlaygroundWeb.DiskCache,
+    inner:
+      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Imgix, []}}
 
   # IIIF Image API 3.0. The default endpoint segment in
   # `Image.Plug.Provider.IIIF` is `iiif/3`; we forward at `/iiif/3`
@@ -58,6 +66,8 @@ defmodule ImagePlaygroundWeb.Router do
   # second `iiif/3` segment in the path. (Equivalent: forward at
   # `/` and leave the endpoint at its default — the chosen split
   # keeps the URL the same as the canonical IIIF form.)
-  forward "/iiif/3", ImagePlaygroundWeb.RuntimeImagePlug,
-    provider: {Image.Plug.Provider.IIIF, [endpoint: ""]}
+  forward "/iiif/3", ImagePlaygroundWeb.DiskCache,
+    inner:
+      {ImagePlaygroundWeb.RuntimeImagePlug,
+       provider: {Image.Plug.Provider.IIIF, [endpoint: ""]}}
 end

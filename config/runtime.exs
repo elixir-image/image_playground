@@ -69,11 +69,13 @@ if config_env() == :prod do
   config :image_playground, ImagePlaygroundWeb.Endpoint,
     url: [host: host, port: url_port, scheme: url_scheme],
     http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://hexdocs.pm/bandit/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      # Bind on all IPv4 interfaces so fly-proxy's `0.0.0.0:4000`
+      # health check reaches us. BEAM's IPv6 sockets default to
+      # IPV6_V6ONLY=1, so `{0, 0, 0, 0, 0, 0, 0, 0}` does NOT
+      # accept IPv4 connections and fly's IPv4 probe fails with
+      # "not listening on the expected address" even though the
+      # machine boots cleanly.
+      ip: {0, 0, 0, 0}
     ],
     secret_key_base: secret_key_base
 

@@ -292,6 +292,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp render_drop_zone(assigns) do
+    assigns = assign(assigns, :uploading_entry, List.first(assigns.uploads.source_image.entries))
+
     ~H"""
     <form
       phx-change="validate"
@@ -300,14 +302,29 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       class="ip-dropzone"
     >
       <label for={@uploads.source_image.ref} style="cursor:pointer;display:block;">
-        <div style="font-size:28px;font-weight:600;margin-bottom:12px;">Drop an image here</div>
-        <div class="ip-text-dim" style="font-size:13px;margin-bottom:24px;">
-          or click to choose a file — JPEG, PNG, GIF, WebP, AVIF up to 10 MB
-        </div>
+        <%= if @uploading_entry do %>
+          <div style="font-size:28px;font-weight:600;margin-bottom:12px;">
+            Uploading {@uploading_entry.client_name}
+          </div>
+          <div class="ip-text-dim" style="font-size:13px;margin-bottom:24px;">
+            {format_bytes(@uploading_entry.client_size)} · {@uploading_entry.progress}%
+          </div>
+          <div style="height:6px;background:var(--ip-border);border-radius:3px;overflow:hidden;max-width:320px;margin:0 auto;">
+            <div
+              style={"height:100%;background:var(--ip-accent);width:#{@uploading_entry.progress}%;transition:width 120ms linear;"}
+            >
+            </div>
+          </div>
+        <% else %>
+          <div style="font-size:28px;font-weight:600;margin-bottom:12px;">Drop an image here</div>
+          <div class="ip-text-dim" style="font-size:13px;margin-bottom:24px;">
+            or click to choose a file — JPEG, PNG, GIF, WebP, AVIF up to 10 MB
+          </div>
+          <div style="display:inline-block;padding:8px 20px;border-radius:8px;background:var(--ip-accent);color:#0b0d10;font-weight:600;font-size:13px;">
+            Choose file
+          </div>
+        <% end %>
         <.live_file_input upload={@uploads.source_image} class="hidden" />
-        <div style="display:inline-block;padding:8px 20px;border-radius:8px;background:var(--ip-accent);color:#0b0d10;font-weight:600;font-size:13px;">
-          Choose file
-        </div>
       </label>
 
       <div :for={err <- upload_errors(@uploads.source_image)} style="color:#ef4444;font-size:13px;margin-top:16px;">
@@ -409,7 +426,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
 
     ~H"""
-    <form phx-change="update_control" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
+    <form phx-change="update_control" phx-debounce="250" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
       <p class="ip-section-title" style="margin:0;">Resize</p>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
