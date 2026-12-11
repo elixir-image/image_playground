@@ -66,7 +66,12 @@ defmodule ImagePlayground.MixProject do
       {:image, "~> 1.0"},
       {:image_plug, "~> 0.4"},
       {:image_components, "~> 0.3"},
-      {:image_vision, "~> 0.5"},
+      # Temporary ceiling. image_vision 0.6 changes
+      # `Image.FaceDetection.detect/1` to return `{:ok, faces}`, which
+      # image_plug 0.4.0's face-aware crop does not handle, so face
+      # gravity would break. Widen to `~> 0.6` once an image_plug
+      # release handles it.
+      {:image_vision, "~> 0.5.0"},
 
       # Enables `image_vision`'s ONNX models: face detection behind
       # `gravity = face`.

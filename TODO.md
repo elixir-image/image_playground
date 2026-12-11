@@ -4,6 +4,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Blocked
 
+* [ ] **Widen `image_vision` to `~> 0.6`** — it is held at `~> 0.5.0` because 0.6 returns `{:ok, faces}` from `Image.FaceDetection.detect/1`, which image_plug 0.4.0's `face_aware.ex` does not handle. Blocked on an image_plug release that handles it.
+
 * [ ] **Visible error placeholder in development** — with untrusted loaders blocked, image_plug's error image (drawn from SVG) falls back to a 1×1 transparent PNG; the `x-image-plug-error` header and the log still report the error. Blocked on image_plug 0.4.1, which draws the placeholder with `Image.Text` instead; 0.4.1 itself waits on `image` 1.1.0.
 
 * [ ] **Corner gravities on the Cloudflare route** — `north_east`, `north_west`, `south_east` and `south_west` render image_plug's error placeholder through `/img`, because image_components 0.3.0 writes them as `gravity=north_east`, which the Cloudflare grammar lacks; add them to the render test's `@control_values` once fixed. Blocked on an image_components release that projects them as coordinates (`1x0` and the rest).
