@@ -1,24 +1,16 @@
 # syntax=docker/dockerfile:1.7
 #
-# image_playground — slim variant for fly.io / Cloud Run / any
-# per-MB-priced host. Differs from the kitchen-sink `Dockerfile`
-# in two ways:
+# image_playground — the fly.io build. The same build as
+# `Dockerfile`, with uploads and the face-detection model cache on
+# the `/data` volume that `fly.toml` mounts. Every dependency, the
+# `image` family included, comes from Hex.
 #
-#   1. **Remote deps, not sibling checkouts.** Build context is the
-#      `image_playground/` directory itself, not the parent dir
-#      with all sibling repos. `image`, `image_vision`, and `color`
-#      come from Hex; `image_plug` and `image_components` come from
-#      their `elixir-image/*` git repos (main branch), since they
-#      aren't on Hex yet. Make sure any local changes to those two
-#      have been pushed to GitHub before deploying — the build only
-#      sees what's on `origin/main`.
-#
-#   2. **No libvips build or system libvips.** `vix` downloads its
-#      precompiled NIF and a self-contained precompiled libvips
-#      (`VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS`), which
-#      ships inside the release. It reads and writes every format
-#      the playground accepts and emits — JPEG, PNG, GIF, WebP,
-#      AVIF — but not PDF, FITS, Matlab or OpenSlide.
+# **No libvips build or system libvips.** `vix` downloads its
+# precompiled NIF and a self-contained precompiled libvips
+# (`VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS`), which ships
+# inside the release. It reads and writes every format the
+# playground accepts and emits — JPEG, PNG, GIF, WebP, AVIF — but
+# not PDF, FITS, Matlab or OpenSlide.
 #
 # Build (from this directory):
 #     docker build -f Dockerfile.fly -t image_playground:fly .
@@ -52,9 +44,8 @@ RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --p
 
 WORKDIR /app
 
-# Hex / rebar bootstrap, then deps from Hex (no sibling-checkout
-# overrides — `mix.exs`'s `image_dep_with_path/2` falls back to
-# the published version when no `../<name>` is present).
+# Hex / rebar bootstrap, then deps, before the app source so a
+# source change does not rebuild them.
 COPY mix.exs mix.lock ./
 COPY config config
 

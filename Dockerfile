@@ -2,13 +2,13 @@
 #
 # image_playground — self-hosted Docker build.
 #
-# **Build context note**: this Dockerfile expects to be built
-# from the *parent* directory containing all four sibling
-# libraries — `image`, `image_plug`, `image_vision`,
-# `image_playground`, `color` — so the in-tree path overrides
-# in `image_playground/mix.exs` resolve. From the parent:
+# Build from this directory. Every dependency, the `image` family
+# included, comes from Hex:
 #
-#     docker build -f image_playground/Dockerfile -t image_playground .
+#     docker build -t image_playground .
+#
+# `Dockerfile.fly` is the same build with fly.io's paths (uploads
+# and models on the `/data` volume).
 #
 # Two stages:
 #
@@ -54,24 +54,20 @@ ENV PATH=/root/.cargo/bin:$PATH \
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal \
     && rustc --version && cargo --version
 
-# Copy the four sibling libraries plus the host app. The path
-# overrides in `image_playground/mix.exs` look for
-# `../<name>/mix.exs`, so the on-disk layout must mirror the
-# host's: `/build/image`, `/build/image_plug`, etc., with
-# `/build/image_playground` as the working dir.
-WORKDIR /build
-COPY image            image
-COPY image_plug       image_plug
-COPY image_vision     image_vision
-COPY image_components image_components
-COPY color            color
-COPY image_playground image_playground
+WORKDIR /app
 
-WORKDIR /build/image_playground
+# Hex / rebar bootstrap, then deps, before the app source so a
+# source change does not rebuild them.
+COPY mix.exs mix.lock ./
+COPY config config
 
 RUN mix local.hex --force && mix local.rebar --force \
     && mix deps.get --only prod \
     && mix deps.compile
+
+COPY priv priv
+COPY lib lib
+COPY assets assets
 
 # Compile the host app FIRST so Phoenix 1.8's colocated-hooks JS
 # bundle (`phoenix-colocated/image_playground`) is generated into
@@ -109,7 +105,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # The release.
 WORKDIR /app
-COPY --from=builder /build/image_playground/_build/prod/rel/image_playground ./
+COPY --from=builder /app/_build/prod/rel/image_playground ./
 
 # Volumes: uploads and (optionally) downloaded face-detection models.
 RUN mkdir -p /app/priv/uploads /app/priv/models

@@ -60,9 +60,7 @@ defmodule ImagePlayground.MixProject do
       {:bandit, "~> 1.5"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
 
-      # The image org. Sibling-path overrides during local
-      # development so unpublished work flows transparently;
-      # the version constraints take effect when published.
+      # The image org, from Hex.
       {:image, "~> 0.67"},
       {:image_plug, "~> 0.1"},
       {:image_vision, "~> 0.3"},

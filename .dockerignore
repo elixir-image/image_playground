@@ -1,4 +1,4 @@
-# Build artifacts (each sibling lib has its own).
+# Build artifacts.
 **/_build
 **/deps
 **/.elixir_ls
