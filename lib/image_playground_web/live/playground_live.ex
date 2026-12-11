@@ -32,10 +32,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # the right-hand panel shows — they cannot drift.
   import Image.Components, only: [image: 1, picture: 1]
 
-  alias ImagePlayground.Uploads
   alias Image.Components.URL
   alias Image.Plug.Pipeline
   alias Image.Plug.Pipeline.Ops
+  alias ImagePlayground.Uploads
 
   @max_upload_bytes 10_000_000
   @accept ~w(.jpg .jpeg .png .gif .webp .avif)
@@ -162,12 +162,24 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp parse_int(""), do: nil
   defp parse_int(nil), do: nil
-  defp parse_int(s) when is_binary(s), do: case(Integer.parse(s), do: ({n, _} -> n; _ -> nil))
+  defp parse_int(s) when is_binary(s) do
+    case Integer.parse(s) do
+      {integer, _rest} -> integer
+      :error -> nil
+    end
+  end
+
   defp parse_int(n) when is_integer(n), do: n
 
   defp parse_float(""), do: nil
   defp parse_float(nil), do: nil
-  defp parse_float(s) when is_binary(s), do: case(Float.parse(s), do: ({f, _} -> f; _ -> nil))
+  defp parse_float(s) when is_binary(s) do
+    case Float.parse(s) do
+      {float, _rest} -> float
+      :error -> nil
+    end
+  end
+
   defp parse_float(n) when is_number(n), do: n * 1.0
 
   defp parse_atom("", _allowed), do: nil
@@ -687,9 +699,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     host_line = if host == "", do: "", else: ~s(  host="#{host}"\n)
 
     attrs_text =
-      (image_attrs ++ extras)
-      |> Enum.map(fn {k, v} -> ~s(  #{k}=#{format_attr(v)}) end)
-      |> Enum.join("\n")
+      Enum.map_join(image_attrs ++ extras, "\n", fn {k, v} -> ~s(  #{k}=#{format_attr(v)}) end)
 
     """
     <#{component}
@@ -761,7 +771,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   defp format_attr(v) when is_float(v), do: "{#{:erlang.float_to_binary(v, decimals: 2)}}"
 
   defp format_attr(list) when is_list(list) do
-    body = list |> Enum.map(&format_atom_or_value/1) |> Enum.join(", ")
+    body = Enum.map_join(list, ", ", &format_atom_or_value/1)
     "{[#{body}]}"
   end
 
