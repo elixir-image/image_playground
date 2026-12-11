@@ -21,6 +21,7 @@ kill_timeout = '10s'
   UPLOAD_DIR = '/data/uploads'
   URL_PORT = '443'
   URL_SCHEME = 'https'
+  VIPS_BLOCK_UNTRUSTED = '1'
 
 [[mounts]]
   source = 'image_playground_data'

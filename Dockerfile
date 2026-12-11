@@ -86,12 +86,18 @@ RUN mix compile \
 # ---- Stage 2: runtime --------------------------------------------------
 FROM debian:bookworm-slim AS runtime
 
+# `VIPS_BLOCK_UNTRUSTED` makes libvips refuse its unfuzzed loaders
+# (SVG, PPM, CSV, Radiance, VIPS and others) for uploaded files.
+# libvips reads it once, at startup, and only checks that it is
+# set: any value, even 0, turns blocking on. Image no longer sets
+# it, so it must be in the environment before the BEAM starts.
 ENV LANG=C.UTF-8 \
     DEBIAN_FRONTEND=noninteractive \
     PORT=4000 \
     PHX_HOST=localhost \
     PHX_SERVER=true \
-    UPLOAD_DIR=/app/priv/uploads
+    UPLOAD_DIR=/app/priv/uploads \
+    VIPS_BLOCK_UNTRUSTED=1
 
 # Runtime libs for the BEAM and the NIFs (no -dev packages, no
 # build tools). libvips and its codecs ship inside the release,
