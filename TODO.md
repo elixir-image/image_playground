@@ -2,10 +2,6 @@
 
 Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 review found. The review is in the session notes, not in this repository; the items below carry what matters.
 
-## Open
-
-* [ ] **Silence the OTP 29 SCTP notice** — the release prints "Failed open sctp dynamic library: libsctp.so.1" at start; add `libsctp1` to both Dockerfiles' runtime packages.
-
 ## Blocked
 
 * [ ] **Corner gravities on the Cloudflare route** — `north_east`, `north_west`, `south_east` and `south_west` render image_plug's error placeholder through `/img`, because image_components 0.3.0 writes them as `gravity=north_east`, which the Cloudflare grammar lacks; add them to the render test's `@control_values` once fixed. Blocked on an image_components release that projects them as coordinates (`1x0` and the rest).
@@ -19,6 +15,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **OTP 29 SCTP notice** — both Dockerfiles install `libsctp1`, so the release starts without the socket NIF's warning. 2026-12-11.
 
 * [x] **Image 1.0** — `image` 1.0, `image_plug` 0.4, `image_components` 0.3, `image_vision` 0.5; `color`, Nx, EXLA, `req`, `nx_image`, `scholar` and the `fine` cap are no longer direct dependencies. 2026-12-11.
 
