@@ -26,6 +26,21 @@ defmodule ImagePlaygroundWeb.DiskCache do
   `accept` is included because `format=auto` responses vary on
   it; the URL alone isn't sufficient.
 
+  ## What is cached
+
+  Only a finished `200` with a body. A response image_plug marks with
+  `x-image-plug-error` is never cached: that is its error placeholder
+  outside prod, or the original source served in place of a failed
+  render in prod, and caching it would serve the failure for good.
+  Nor is a response whose `cache-control` says `no-store` or
+  `private`.
+
+  ## Layout
+
+  Entries live in a `v2/` subdirectory of `:cache_dir`. Entries from
+  before it, in `:cache_dir` itself, may hold cached error responses,
+  so they are never read, and can be deleted.
+
   ## Eviction
 
   None. The cache directory grows until you delete it. For the
@@ -68,6 +83,11 @@ defmodule ImagePlaygroundWeb.DiskCache do
   # cookie / authorization may matter for signed-URL providers.
   @forwarded_req_headers ~w(accept accept-encoding accept-language cookie authorization)
 
+  # Entries are kept under this subdirectory of the cache directory.
+  # Entries written before it may hold cached error responses, so they
+  # are left unread.
+  @layout_version "v2"
+
   # Response headers that are forwarded from the captured conn
   # back to the real client. Anything Bandit owns (date, server,
   # transfer-encoding, content-length) is omitted — Bandit will
@@ -101,8 +121,8 @@ defmodule ImagePlaygroundWeb.DiskCache do
 
   def call(conn, %{inner: inner, cache_dir: cache_dir}) do
     key = cache_key(conn)
-    body_path = Path.join(cache_dir, key <> ".bin")
-    meta_path = Path.join(cache_dir, key <> ".meta")
+    body_path = Path.join([cache_dir, @layout_version, key <> ".bin"])
+    meta_path = Path.join([cache_dir, @layout_version, key <> ".meta"])
 
     case File.read(meta_path) do
       {:ok, meta} ->
@@ -188,14 +208,29 @@ defmodule ImagePlaygroundWeb.DiskCache do
     end)
   end
 
-  # Only cache successful, finished responses with a body.
-  defp cacheable?(%Conn{status: 200, state: state, resp_body: body})
+  # Only successful, finished responses with a body, and never an
+  # image_plug error response or one its sender forbids storing.
+  defp cacheable?(%Conn{status: 200, state: state, resp_body: body} = conn)
        when state in [:sent, :chunked] and is_binary(body) and body != "" do
-    true
+    not error_response?(conn) and storable?(conn)
   end
 
   defp cacheable?(_) do
     false
+  end
+
+  defp error_response?(conn) do
+    match?([_ | _], Conn.get_resp_header(conn, "x-image-plug-error"))
+  end
+
+  defp storable?(conn) do
+    directives =
+      conn
+      |> Conn.get_resp_header("cache-control")
+      |> Enum.flat_map(&String.split(&1, ","))
+      |> Enum.map(&String.downcase(String.trim(&1)))
+
+    not Enum.any?(directives, &(&1 in ["no-store", "private"]))
   end
 
   # A failed write is logged and the response is still served; it is

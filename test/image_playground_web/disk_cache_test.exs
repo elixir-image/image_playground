@@ -8,6 +8,9 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
   defmodule EchoBuffered do
     @behaviour Plug
 
+    # What image_plug sends with a successful render.
+    @cache_control "public, max-age=86400"
+
     def init(options) do
       options
     end
@@ -18,12 +21,27 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
 
       conn
       |> Plug.Conn.put_resp_header("content-type", content_type)
+      |> Plug.Conn.put_resp_header(
+        "cache-control",
+        Keyword.get(options, :cache_control, @cache_control)
+      )
+      |> maybe_put_error(Keyword.get(options, :error))
       |> Plug.Conn.send_resp(200, body)
+    end
+
+    defp maybe_put_error(conn, nil) do
+      conn
+    end
+
+    defp maybe_put_error(conn, tag) do
+      Plug.Conn.put_resp_header(conn, "x-image-plug-error", tag)
     end
   end
 
   defmodule EchoChunked do
     @behaviour Plug
+
+    @cache_control "public, max-age=86400"
 
     def init(options) do
       options
@@ -36,6 +54,7 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
       conn =
         conn
         |> Plug.Conn.put_resp_header("content-type", content_type)
+        |> Plug.Conn.put_resp_header("cache-control", @cache_control)
         |> Plug.Conn.send_chunked(200)
 
       Enum.reduce(chunks, conn, fn chunk, acc ->
@@ -92,6 +111,7 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
 
       cached_files =
         cache_dir
+        |> entries_dir()
         |> File.ls!()
         |> Enum.filter(&String.ends_with?(&1, ".bin"))
 
@@ -111,10 +131,11 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
 
       [body_file] =
         cache_dir
+        |> entries_dir()
         |> File.ls!()
         |> Enum.filter(&String.ends_with?(&1, ".bin"))
 
-      assert File.read!(Path.join(cache_dir, body_file)) == "one two three"
+      assert File.read!(Path.join(entries_dir(cache_dir), body_file)) == "one two three"
     end
   end
 
@@ -163,6 +184,55 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
     end
   end
 
+  describe "responses that are not cached" do
+    test "an image_plug error response", %{cache_dir: cache_dir} do
+      options =
+        DiskCache.init(
+          inner: {EchoBuffered, body: "the original source", error: "timeout"},
+          cache_dir: cache_dir
+        )
+
+      first_conn = DiskCache.call(conn(:get, "/failed"), options)
+      second_conn = DiskCache.call(conn(:get, "/failed"), options)
+
+      assert first_conn.resp_body == "the original source"
+      assert Plug.Conn.get_resp_header(second_conn, "x-disk-cache") == ["miss"]
+      assert Enum.empty?(File.ls!(cache_dir))
+    end
+
+    for cache_control <- ["no-store", "private, max-age=60", "public, No-Store"] do
+      test "a response with cache-control #{cache_control}", %{cache_dir: cache_dir} do
+        options =
+          DiskCache.init(
+            inner: {EchoBuffered, body: "x", cache_control: unquote(cache_control)},
+            cache_dir: cache_dir
+          )
+
+        DiskCache.call(conn(:get, "/uncached"), options)
+
+        assert Enum.empty?(File.ls!(cache_dir))
+      end
+    end
+  end
+
+  describe "layout" do
+    test "entries written before v2 are not read", %{cache_dir: cache_dir} do
+      options = DiskCache.init(inner: {EchoBuffered, body: "fresh render"}, cache_dir: cache_dir)
+      DiskCache.call(conn(:get, "/layout"), options)
+      [meta_file] = Enum.filter(File.ls!(entries_dir(cache_dir)), &String.ends_with?(&1, ".meta"))
+      key = Path.rootname(meta_file)
+
+      File.rm_rf!(entries_dir(cache_dir))
+      File.write!(Path.join(cache_dir, key <> ".bin"), "a cached error")
+      File.write!(Path.join(cache_dir, key <> ".meta"), "content-type: image/png\n")
+
+      conn = DiskCache.call(conn(:get, "/layout"), options)
+
+      assert Plug.Conn.get_resp_header(conn, "x-disk-cache") == ["miss"]
+      assert conn.resp_body == "fresh render"
+    end
+  end
+
   describe "enabled? flag" do
     test "false bypasses the cache entirely", %{cache_dir: cache_dir} do
       options =
@@ -194,10 +264,15 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
 
       bin_count =
         cache_dir
+        |> entries_dir()
         |> File.ls!()
         |> Enum.count(&String.ends_with?(&1, ".bin"))
 
       assert bin_count == 2
     end
+  end
+
+  defp entries_dir(cache_dir) do
+    Path.join(cache_dir, "v2")
   end
 end

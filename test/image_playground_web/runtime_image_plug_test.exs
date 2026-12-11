@@ -52,11 +52,19 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
   # Outside prod, image_plug's `:on_error` policy answers a failed
   # request with a placeholder PNG naming the error, not a render.
   @tag :capture_log
-  test "a missing upload gets the error placeholder", %{conn: conn, pipeline: pipeline} do
+  test "a missing upload gets the error placeholder, which is not cached", %{
+    conn: conn,
+    pipeline: pipeline
+  } do
     url = URL.cloudflare(pipeline, source_path: "/no_such_upload.jpg", host: "/img")
     conn = get(conn, url)
 
     assert get_resp_header(conn, "x-image-plug-error") == ["source_not_found"]
     assert ["image/png" <> _] = get_resp_header(conn, "content-type")
+
+    repeat = get(build_conn(), url)
+
+    assert get_resp_header(repeat, "x-disk-cache") == ["miss"]
+    assert get_resp_header(repeat, "x-image-plug-error") == ["source_not_found"]
   end
 end

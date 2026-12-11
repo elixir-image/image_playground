@@ -12,9 +12,11 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 * [ ] **`lazy_html` 0.1.16** — 0.1.14 and later need `fine ~> 0.2`, which EXLA 0.13 cannot build with. Blocked on an ortex release that allows Nx 1.0, and so EXLA 1.1.
 
-* [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, and never stores error or fallback responses, which `DiskCache` does today (its `cacheable?/1` checks only for status 200). Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
+* [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, which `DiskCache` does not, so `DiskCache` can fill the volume. Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
 
 ## Done
+
+* [x] **`DiskCache` stops caching errors** — responses with `x-image-plug-error` or `cache-control: no-store`/`private` are not stored, and entries live under `v2/` so earlier, possibly poisoned ones are never read. 2026-12-11.
 
 * [x] **Untrusted loaders blocked everywhere** — `ImagePlayground.Application.start/2` calls `Vix.Vips.block_untrusted_set(true)` and refuses to start if it fails, covering `mix phx.server` and the tests. 2026-12-11.
 
