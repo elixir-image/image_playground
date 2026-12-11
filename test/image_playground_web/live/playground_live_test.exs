@@ -40,6 +40,33 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
     end
   end
 
+  test "an upload that cannot be stored shows an error", %{conn: conn, bytes: bytes} do
+    original = Application.fetch_env!(:image_playground, :upload_dir)
+    blocker = Path.join(Path.dirname(original), "playground_live_test_blocker")
+    File.write!(blocker, "")
+    Application.put_env(:image_playground, :upload_dir, Path.join(blocker, "uploads"))
+
+    on_exit(fn ->
+      Application.put_env(:image_playground, :upload_dir, original)
+      File.rm(blocker)
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    {result, log} =
+      ExUnit.CaptureLog.with_log(fn ->
+        view
+        |> file_input("form.ip-dropzone", :source_image, [
+          %{name: "playground_live_test.jpg", content: bytes, type: "image/jpeg"}
+        ])
+        |> render_upload("playground_live_test.jpg")
+      end)
+
+    assert result =~ "The upload could not be saved"
+    assert log =~ "upload not stored"
+    refute has_element?(view, "#copy-cloudflare")
+  end
+
   test "changing the width control changes the rendered image", %{conn: conn, bytes: bytes} do
     view = upload(conn, bytes)
 

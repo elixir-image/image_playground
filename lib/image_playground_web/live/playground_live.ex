@@ -37,6 +37,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   alias Image.Plug.Pipeline.Ops
   alias ImagePlayground.Uploads
 
+  require Logger
+
   @max_upload_bytes 10_000_000
   @accept ~w(.jpg .jpeg .png .gif .webp .avif)
 
@@ -51,6 +53,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
      |> assign(:source, nil)
      |> assign(:pipeline, fresh_pipeline())
      |> assign(:selected_cdn, :cloudflare)
+     |> assign(:store_error, nil)
      # `:image` renders a single `<img>`; `:picture` renders a
      # `<picture>` with one `<source>` per format in `:picture_formats`
      # plus a fallback `<img>`.
@@ -75,6 +78,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     {:noreply,
      socket
      |> assign(:state, :idle)
+     |> assign(:store_error, nil)
      |> assign(:source, nil)
      |> assign(:pipeline, fresh_pipeline())}
   end
@@ -288,27 +292,31 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     {List.first(match), rest}
   end
 
-  defp handle_progress(:source_image, entry, socket) do
-    if entry.done? do
-      # `Uploads.store_path/2` returns `{:ok, map}`; unwrap inside the
-      # closure so the value handed back to LiveView is `{:ok, map}`
-      # (consume_uploaded_entry unwraps once and returns `map`).
-      stored =
-        consume_uploaded_entry(socket, entry, fn %{path: tmp_path} ->
-          {:ok, stored_map} = Uploads.store_path(tmp_path, entry.client_name)
-          {:ok, stored_map}
-        end)
+  defp handle_progress(:source_image, %{done?: true} = entry, socket) do
+    # `consume_uploaded_entry/3` needs `{:ok, value}` from the callback
+    # and returns `value`, here the result of `Uploads.store_path/2`.
+    stored =
+      consume_uploaded_entry(socket, entry, fn %{path: temporary_path} ->
+        {:ok, Uploads.store_path(temporary_path, entry.client_name)}
+      end)
 
-      source = build_source(stored)
+    case stored do
+      {:ok, stored_upload} ->
+        {:noreply,
+         socket
+         |> assign(:state, :ready)
+         |> assign(:store_error, nil)
+         |> assign(:source, build_source(stored_upload))
+         |> assign(:pipeline, fresh_pipeline())}
 
-      {:noreply,
-       socket
-       |> assign(:state, :ready)
-       |> assign(:source, source)
-       |> assign(:pipeline, fresh_pipeline())}
-    else
-      {:noreply, socket}
+      {:error, error} ->
+        Logger.error("image_playground: upload not stored: " <> Exception.message(error))
+        {:noreply, assign(socket, :store_error, "The upload could not be saved; try again.")}
     end
+  end
+
+  defp handle_progress(:source_image, _entry, socket) do
+    {:noreply, socket}
   end
 
   # Public so the rest of the LiveView (and tests) build sources
@@ -419,6 +427,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         style="color:#ef4444;font-size:13px;margin-top:16px;"
       >
         {error_to_string(err)}
+      </div>
+
+      <div :if={@store_error} style="color:#ef4444;font-size:13px;margin-top:16px;">
+        {@store_error}
       </div>
     </form>
     """

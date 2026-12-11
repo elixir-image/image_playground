@@ -4,8 +4,6 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Open
 
-* [ ] **Return errors from `Uploads.store_path/2`** — it uses `File.read!`/`File.write!` and its caller matches `{:ok, _} =`, so a disk failure crashes the upload.
-
 * [ ] **Bring the code to the house style** — keyword-form `def ..., do:` throughout `playground_live.ex`, `opts` in `application.ex`, `rescue` as control flow in `disk_cache.ex`, single-line pipelines.
 
 * [ ] **Update the remaining outdated dependencies** — phoenix 1.8.18, bandit 1.15, req 0.7, nx_image 0.2, tailwind 0.5; phoenix_live_view 1.2 needs the `~> 1.1.0` requirement widened.
@@ -23,6 +21,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **Upload storage errors** — `Uploads.store/2`, `store_path/2` and `cleanup/1` return `{:error, %File.Error{}}`; writes are atomic, and the LiveView shows a failed store. 2026-12-11.
 
 * [x] **Crafted control events** — a malformed tint, or a list or map sent for any control, no longer crashes the LiveView; tint accepts only `#rrggbb`. 2026-12-11.
 

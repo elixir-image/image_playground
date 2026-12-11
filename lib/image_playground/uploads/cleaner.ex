@@ -26,6 +26,7 @@ defmodule ImagePlayground.Uploads.Cleaner do
     case ImagePlayground.Uploads.cleanup(@max_age) do
       {:ok, 0} -> :ok
       {:ok, n} -> Logger.info("image_playground: pruned #{n} stale uploads")
+      {:error, error} -> Logger.warning("image_playground: " <> Exception.message(error))
     end
 
     schedule()
