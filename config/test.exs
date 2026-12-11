@@ -9,12 +9,12 @@ config :image_playground, ImagePlaygroundWeb.Endpoint,
 
 # Uploads and cached renders go to a scratch directory that
 # `test/test_helper.exs` empties at the start of each run, never to
-# `priv/uploads` or the production cache path `/data/cache`.
+# `priv/uploads` or the production cache path `/data/derivatives`.
 test_tmp_dir = Path.join(System.tmp_dir!(), "image_playground_test")
 
-config :image_playground,
-  upload_dir: Path.join(test_tmp_dir, "uploads"),
-  disk_cache_dir: Path.join(test_tmp_dir, "cache")
+config :image_playground, upload_dir: Path.join(test_tmp_dir, "uploads")
+
+config :image_plug, :derivative_cache, dir: Path.join(test_tmp_dir, "derivatives")
 
 # Print only warnings and errors during test
 config :logger, level: :warning

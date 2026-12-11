@@ -42,6 +42,17 @@ if cache_dir = System.get_env("IMAGE_VISION_CACHE_DIR") do
   config :image_vision, :cache_dir, cache_dir
 end
 
+# IMAGE_CACHE_DIR and IMAGE_CACHE_MAX_BYTES override where image_plug
+# caches rendered derivatives and the size its janitor keeps them
+# under.
+if derivative_dir = System.get_env("IMAGE_CACHE_DIR") do
+  config :image_plug, :derivative_cache, dir: derivative_dir
+end
+
+if max_bytes = System.get_env("IMAGE_CACHE_MAX_BYTES") do
+  config :image_plug, :derivative_cache, max_bytes: String.to_integer(max_bytes)
+end
+
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

@@ -1,7 +1,11 @@
 # Start each run with empty upload and render-cache directories, so a
 # cached render from an earlier run never answers a request.
-for key <- [:upload_dir, :disk_cache_dir] do
-  directory = Application.fetch_env!(:image_playground, key)
+directories = [
+  Application.fetch_env!(:image_playground, :upload_dir),
+  Keyword.fetch!(Application.fetch_env!(:image_plug, :derivative_cache), :dir)
+]
+
+for directory <- directories do
   File.rm_rf!(directory)
   File.mkdir_p!(directory)
 end

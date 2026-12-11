@@ -65,7 +65,7 @@ docker build --progress=plain -t image_playground .
 ### Run
 
 ```bash
-docker run -d --rm --name image_playground -p 4000:4000 -e SECRET_KEY_BASE="$(openssl rand -base64 64)" -e PHX_HOST=localhost -v "$(pwd)/uploads:/app/priv/uploads" -v "$(pwd)/models:/app/priv/models" -v "$(pwd)/cache:/data/cache" image_playground
+docker run -d --rm --name image_playground -p 4000:4000 -e SECRET_KEY_BASE="$(openssl rand -base64 64)" -e PHX_HOST=localhost -v "$(pwd)/uploads:/app/priv/uploads" -v "$(pwd)/models:/app/priv/models" -v "$(pwd)/cache:/data/derivatives" image_playground
 ```
 
 Then open [localhost:4000](http://localhost:4000). The three volumes keep uploads, the face-detection model (downloaded on the first face-gravity request) and rendered responses between container restarts.
@@ -82,12 +82,12 @@ Then open [localhost:4000](http://localhost:4000). The three volumes keep upload
 | `UPLOAD_DIR` | `/app/priv/uploads` | Upload directory; mount a volume here. |
 | `IMAGE_VISION_CACHE_DIR` | unset | Face-detection model cache; mount a volume here. |
 | `VIPS_BLOCK_UNTRUSTED` | `1` | Makes libvips refuse its unfuzzed loaders; any value, even `0`, enables it. |
-
-Rendered responses are cached on disk under `/data/cache`, which is not configurable by environment.
+| `IMAGE_CACHE_DIR` | `/data/derivatives` | Render cache; mount a volume here. |
+| `IMAGE_CACHE_MAX_BYTES` | `2000000000` | Size image_plug's janitor keeps the render cache under. |
 
 ## Deploy to fly.io
 
-`Dockerfile.fly` and `fly.toml` deploy the same build to fly.io's machines runtime, with uploads (`/data/uploads`), the face-detection model (`/data/models`) and the render cache (`/data/cache`) on one persistent volume mounted at `/data`.
+`Dockerfile.fly` and `fly.toml` deploy the same build to fly.io's machines runtime, with uploads (`/data/uploads`), the face-detection model (`/data/models`) and the render cache (`/data/derivatives`) on one persistent volume mounted at `/data`.
 
 The default machine is **`shared-cpu-2x`** with **2 GB RAM** and a **3 GB volume**. Auto-stop suspends it when idle, so a lightly used demo costs about $3 a month (machine and volume) at fly.io's late-2025 prices; always-on adds about $5. Resuming from suspend takes 5–10 seconds.
 
@@ -152,8 +152,7 @@ lib/
     uploads/cleaner.ex      # prunes uploads older than 24 hours (GenServer)
   image_playground_web/
     router.ex               # /, /img, /cloudinary, /imgix, /imagekit, /iiif/3
-    disk_cache.ex           # on-disk response cache in front of each mount
-    runtime_image_plug.ex   # wraps Image.Plug to resolve :source_resolver at request time
+    runtime_image_plug.ex   # wraps Image.Plug: request-time :source_resolver, derivative cache
     endpoint.ex             # plug stack incl. /uploads static
     live/playground_live.ex # the playground LiveView
     components/layouts/*    # root + app layouts (data-theme="dark")
@@ -186,7 +185,7 @@ The two design decisions that shape everything else:
 
 1. **One canonical pipeline, projected five ways.** A single `%Image.Plug.Pipeline{}` lives in `socket.assigns.pipeline`, and every control event changes one field of it. The URL panel calls the five projectors in `Image.Components.URL` over that pipeline, so the five URLs always describe the same intent, apart from per-grammar gaps: IIIF cannot carry effects, gravity or numeric quality, so its row stays put when those controls move. The HEEx snippet and the live `<.image>` call both use the same `pipeline_to_image_attrs/1`, so the snippet is the call rendering the preview.
 
-2. **Real `image_plug` mounts, no mock.** Each provider is `forward`ed at the outermost path that must stay in `path_info` (`forward "/img"`, not `forward "/cdn-cgi/image"`), because the provider parsers expect their natural prefix there; forwarding at the sub-prefix would strip it and every request would fail with `malformed_url`. Each mount goes through `ImagePlaygroundWeb.DiskCache`, which answers repeat URLs from disk, and then `ImagePlaygroundWeb.RuntimeImagePlug`, which resolves `:source_resolver` from `ImagePlayground.Uploads.dir/0` on each request. That is needed because `forward` evaluates its options at compile time, which would otherwise bake in the upload directory of the machine that built the release.
+2. **Real `image_plug` mounts, no mock.** Each provider is `forward`ed at the outermost path that must stay in `path_info` (`forward "/img"`, not `forward "/cdn-cgi/image"`), because the provider parsers expect their natural prefix there; forwarding at the sub-prefix would strip it and every request would fail with `malformed_url`. Each mount goes through `ImagePlaygroundWeb.RuntimeImagePlug`, which turns on image_plug's derivative cache (`Image.Plug.DerivativeCache.File`, so repeat URLs are answered from disk and its janitor evicts the least recently used) and resolves `:source_resolver` from `ImagePlayground.Uploads.dir/0` on each request. That is needed because `forward` evaluates its options at compile time, which would otherwise bake in the upload directory of the machine that built the release.
 
 The app is the source of truth for the upload directory (`ImagePlayground.Uploads.dir/0`, set by `UPLOAD_DIR`); `Plug.Static` for original uploads and the five `image_plug` source resolvers read it on every request.
 

@@ -6,6 +6,11 @@ import Config
 # The watchers configuration can be used to run external
 # watchers to your application. For example, we can use it
 # to bundle .js and .css sources.
+# Rendered derivatives are cached in a scratch directory; image_plug's
+# janitor keeps it under 1 GiB.
+config :image_plug, :derivative_cache,
+  dir: Path.join(System.tmp_dir!(), "image_playground_derivatives")
+
 config :image_playground, ImagePlaygroundWeb.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.

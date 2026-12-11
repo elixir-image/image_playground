@@ -24,6 +24,15 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlug do
   and forwards to `Image.Plug` with the freshly-built source
   resolver.
 
+  ## Derivative cache
+
+  Every mount caches its renders with
+  `Image.Plug.DerivativeCache.File`, so a repeat slider sweep over the
+  same URL is served from disk instead of re-running the libvips
+  pipeline. The directory and size limit come from
+  `config :image_plug, :derivative_cache`, which also starts
+  image_plug's janitor to evict the least recently used entries.
+
   ## Usage
 
       forward "/img", ImagePlaygroundWeb.RuntimeImagePlug,
@@ -41,11 +50,12 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlug do
   @impl Plug
   def call(conn, options) do
     full_options =
-      Keyword.put(
-        options,
+      options
+      |> Keyword.put(
         :source_resolver,
         {Image.Plug.SourceResolver.File, root: ImagePlayground.Uploads.dir()}
       )
+      |> Keyword.put_new(:derivative_cache, Image.Plug.DerivativeCache.File)
 
     Image.Plug.call(conn, Image.Plug.init(full_options))
   end

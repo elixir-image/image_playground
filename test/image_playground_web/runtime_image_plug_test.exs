@@ -1,7 +1,7 @@
 defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
   # Renders an upload through each provider mount in the router, the
-  # path every URL the playground emits takes: `DiskCache` →
-  # `RuntimeImagePlug` → `Image.Plug` → `image` (libvips).
+  # path every URL the playground emits takes: `RuntimeImagePlug` →
+  # `Image.Plug` (with its derivative cache) → `image` (libvips).
   use ImagePlaygroundWeb.ConnCase, async: false
 
   alias Image.Components.URL
@@ -62,9 +62,28 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
     assert get_resp_header(conn, "x-image-plug-error") == ["source_not_found"]
     assert ["image/png" <> _] = get_resp_header(conn, "content-type")
 
+    # Drawn without libvips' SVG loader, which the playground blocks.
+    assert {:ok, placeholder} = Image.from_binary(conn.resp_body)
+    assert {Image.width(placeholder), Image.height(placeholder)} == {400, 300}
+
     repeat = get(build_conn(), url)
 
-    assert get_resp_header(repeat, "x-disk-cache") == ["miss"]
+    refute get_resp_header(repeat, "x-image-plug-cache") == ["hit"]
     assert get_resp_header(repeat, "x-image-plug-error") == ["source_not_found"]
+  end
+
+  test "a repeat request is served from the derivative cache",
+       %{pipeline: %Pipeline{} = pipeline} = context do
+    # A pipeline no other test renders, so the first request misses.
+    pipeline = %{pipeline | ops: [%Ops.Resize{width: 120, fit: :contain}]}
+    url = URL.cloudflare(pipeline, source_path: context.source_path, host: "/img")
+
+    first = get(build_conn(), url)
+    repeat = get(build_conn(), url)
+
+    assert get_resp_header(first, "x-image-plug-cache") == ["miss"]
+    assert get_resp_header(repeat, "x-image-plug-cache") == ["hit"]
+    assert repeat.status == 200
+    assert repeat.resp_body == first.resp_body
   end
 end

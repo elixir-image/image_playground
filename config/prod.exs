@@ -21,6 +21,14 @@ config :image_playground, ImagePlaygroundWeb.Endpoint,
 # header is propagated unchanged so `rewrite_on: [:x_forwarded_proto]`
 # can recognise the upstream connection as HTTPS.
 
+# Rendered derivatives are cached on the `/data` volume, which also
+# holds uploads and the face-detection models, so image_plug's janitor
+# keeps the cache under 2 GB of the 3 GB volume. `IMAGE_CACHE_DIR` and
+# `IMAGE_CACHE_MAX_BYTES` override these at runtime.
+config :image_plug, :derivative_cache,
+  dir: "/data/derivatives",
+  max_bytes: 2_000_000_000
+
 # Do not print debug messages in production
 config :logger, level: :info
 
