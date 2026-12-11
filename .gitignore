@@ -37,3 +37,6 @@ npm-debug.log
 
 /priv/uploads/
 
+
+# Per-session context for Claude Code, never committed.
+/CLAUDE.local.md
