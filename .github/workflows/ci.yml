@@ -1,0 +1,105 @@
+name: Elixir CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  # Weekly, so a new release of a dependency that breaks the playground
+  # fails the dependencies job below between pushes.
+  schedule:
+    - cron: "0 6 * * 1"
+
+env:
+  MIX_ENV: test
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: "Elixir ${{ matrix.elixir }} / OTP ${{ matrix.otp }}${{ matrix.lint && ' (lint)' || '' }}"
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Every row pins the latest patch of its Elixir minor and its OTP
+          # major, verified against the release tags. Bump every row that
+          # uses a version in the same change, never one at a time.
+          # `mix.exs` requires Elixir ~> 1.20, which supports OTP 27–29.
+          - elixir: "1.20.5-otp-27"
+            otp: "27.3.4.21"
+          - elixir: "1.20.5-otp-28"
+            otp: "28.5.0.10"
+          - elixir: "1.20.5-otp-29"
+            otp: "29.2"
+            lint: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: ${{ matrix.elixir }}
+          otp-version: ${{ matrix.otp }}
+
+      - name: Restore dependency cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            deps
+            _build
+          key: mix-${{ matrix.elixir }}-${{ matrix.otp }}-${{ hashFiles('mix.lock') }}
+          restore-keys: |
+            mix-${{ matrix.elixir }}-${{ matrix.otp }}-
+
+      - name: Install dependencies
+        run: mix deps.get
+
+      - name: Check formatting
+        if: matrix.lint
+        run: mix format --check-formatted
+
+      - name: Run credo
+        if: matrix.lint
+        run: mix credo --strict
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test
+
+  # The test rows run the committed lock. This job runs the suite on the
+  # newest versions the requirements in `mix.exs` allow, on the lint row's
+  # toolchain, so a dependency release that breaks the playground is seen
+  # before the lock is updated. Nothing is cached: resolving afresh is the
+  # point.
+  dependencies:
+    name: "Dependencies: latest"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20.5-otp-29"
+          otp-version: "29.2"
+
+      - name: Resolve dependencies afresh
+        run: |
+          mix deps.unlock --all
+          mix deps.get
+
+      - name: Compile (warnings as errors)
+        run: mix compile --warnings-as-errors
+
+      - name: Run tests
+        run: mix test

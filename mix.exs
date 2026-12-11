@@ -76,6 +76,14 @@ defmodule ImagePlayground.MixProject do
       {:exla, "~> 0.12"},
       {:nx_image, "~> 0.1"},
 
+      # Temporary ceiling. EXLA 0.13.1 and 1.0.0 require `fine ~> 0.1`
+      # but do not compile against fine 0.2.0 (no `try_decode` in their
+      # `fine::Decoder<xla::Shape>`); only EXLA 1.1 builds with it. Ortex
+      # 0.1.10 keeps Nx, and so EXLA, below 1.0, so a fresh resolution
+      # picks EXLA 0.13.1 with fine 0.2.0 and fails. Remove once an EXLA
+      # 0.13 release requires `fine ~> 0.1.0`.
+      {:fine, "~> 0.1.6", runtime: false},
+
       # Image needs Nx-aware extras for k_means / palette /
       # tensor interop.
       {:scholar, "~> 0.3"},
