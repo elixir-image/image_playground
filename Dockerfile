@@ -30,7 +30,7 @@
 #       image_playground
 
 # ---- Stage 1: builder --------------------------------------------------
-FROM hexpm/elixir:1.18.0-erlang-27.2-debian-bookworm-20260421-slim AS builder
+FROM hexpm/elixir:1.20.5-erlang-29.2-debian-bookworm-20261123-slim AS builder
 
 ENV MIX_ENV=prod \
     LANG=C.UTF-8 \
