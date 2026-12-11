@@ -4,17 +4,17 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Blocked
 
+* [ ] **Visible error placeholder in development** — with untrusted loaders blocked, image_plug's error image (drawn from SVG) falls back to a 1×1 transparent PNG; the `x-image-plug-error` header and the log still report the error. Blocked on image_plug drawing its placeholder without libvips' SVG loader.
+
 * [ ] **Corner gravities on the Cloudflare route** — `north_east`, `north_west`, `south_east` and `south_west` render image_plug's error placeholder through `/img`, because image_components 0.3.0 writes them as `gravity=north_east`, which the Cloudflare grammar lacks; add them to the render test's `@control_values` once fixed. Blocked on an image_components release that projects them as coordinates (`1x0` and the rest).
 
 * [ ] **`lazy_html` 0.1.16** — 0.1.14 and later need `fine ~> 0.2`, which EXLA 0.13 cannot build with. Blocked on an ortex release that allows Nx 1.0, and so EXLA 1.1.
 
 * [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, and never stores error or fallback responses, which `DiskCache` does today (its `cacheable?/1` checks only for status 200). Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
 
-## Deferred
-
-* [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
-
 ## Done
+
+* [x] **Untrusted loaders blocked everywhere** — `ImagePlayground.Application.start/2` calls `Vix.Vips.block_untrusted_set(true)` and refuses to start if it fails, covering `mix phx.server` and the tests. 2026-12-11.
 
 * [x] **OTP 29 SCTP notice** — both Dockerfiles install `libsctp1`, so the release starts without the socket NIF's warning. 2026-12-11.
 
