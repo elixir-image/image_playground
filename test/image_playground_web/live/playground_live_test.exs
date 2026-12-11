@@ -8,6 +8,48 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
   @controls ~w(width height dpr fit gravity face_zoom format quality metadata blur sharpen
                brightness contrast saturation gamma vignette tint)
 
+  # Every value each control offers, applied in turn, so each one
+  # reaches every provider's URL. The corner gravities (`north_east`
+  # and the rest) are left out: image_components 0.3.0's Cloudflare
+  # projector writes them as `gravity=north_east`, which the Cloudflare
+  # grammar does not have, so image_plug refuses that URL. Add them
+  # once the projector emits coordinates for them.
+  @control_values [
+    {"width", "300"},
+    {"height", "200"},
+    {"dpr", "2"},
+    {"fit", "contain"},
+    {"fit", "crop"},
+    {"fit", "pad"},
+    {"fit", "scale_down"},
+    {"fit", "squeeze"},
+    {"fit", "cover"},
+    {"gravity", "auto"},
+    {"gravity", "face"},
+    {"gravity", "north"},
+    {"gravity", "south"},
+    {"gravity", "east"},
+    {"gravity", "west"},
+    {"gravity", "center"},
+    {"face_zoom", "0.5"},
+    {"format", "jpeg"},
+    {"format", "png"},
+    {"format", "webp"},
+    {"format", "avif"},
+    {"format", "auto"},
+    {"quality", "40"},
+    {"metadata", "keep"},
+    {"metadata", "none"},
+    {"blur", "3"},
+    {"sharpen", "2"},
+    {"brightness", "1.3"},
+    {"contrast", "0.7"},
+    {"saturation", "0"},
+    {"gamma", "1.8"},
+    {"vignette", "0.6"},
+    {"tint", "#ff8000"}
+  ]
+
   @invalid_tints ["#zzzzzz", "#-1-2-3", "#+1+2+3", "#12", "#aabbccdd", "#ffffé"]
 
   setup %{conn: conn} do
@@ -65,6 +107,23 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
     assert result =~ "The upload could not be saved"
     assert log =~ "upload not stored"
     refute has_element?(view, "#copy-cloudflare")
+  end
+
+  test "every control value renders through every provider", %{conn: conn, bytes: bytes} do
+    view = upload(conn, bytes)
+
+    for {control, value} <- @control_values, provider <- @providers do
+      change_control(view, control, value)
+      url = provider_url(view, provider)
+      response = get(build_conn(), url)
+
+      assert response.status == 200, "#{control}=#{value}, #{provider}: #{url}"
+
+      assert Plug.Conn.get_resp_header(response, "x-image-plug-error") == [],
+             "#{control}=#{value}, #{provider}: #{url}"
+
+      assert {:ok, _image} = Image.from_binary(response.resp_body)
+    end
   end
 
   test "changing the width control changes the rendered image", %{conn: conn, bytes: bytes} do

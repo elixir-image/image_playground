@@ -4,11 +4,13 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Open
 
-* [ ] **Move to Image 1.0** — `image ~> 1.0`, `color ~> 1.2`, `image_plug ~> 0.4`, `image_components ~> 0.3`, `image_vision ~> 0.5`; remove `scholar`. `image_vision` 0.5.0 is on hex, so nothing blocks it. Then `nx_image` 0.2 and `lazy_html` 0.1.16 once Nx 1.0 and fine 0.2 are allowed.
-
 * [ ] **Silence the OTP 29 SCTP notice** — the release prints "Failed open sctp dynamic library: libsctp.so.1" at start; add `libsctp1` to both Dockerfiles' runtime packages.
 
 ## Blocked
+
+* [ ] **Corner gravities on the Cloudflare route** — `north_east`, `north_west`, `south_east` and `south_west` render image_plug's error placeholder through `/img`, because image_components 0.3.0 writes them as `gravity=north_east`, which the Cloudflare grammar lacks; add them to the render test's `@control_values` once fixed. Blocked on an image_components release that projects them as coordinates (`1x0` and the rest).
+
+* [ ] **`lazy_html` 0.1.16** — 0.1.14 and later need `fine ~> 0.2`, which EXLA 0.13 cannot build with. Blocked on an ortex release that allows Nx 1.0, and so EXLA 1.1.
 
 * [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, and never stores error or fallback responses, which `DiskCache` does today (its `cacheable?/1` checks only for status 200). Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
 
@@ -17,6 +19,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **Image 1.0** — `image` 1.0, `image_plug` 0.4, `image_components` 0.3, `image_vision` 0.5; `color`, Nx, EXLA, `req`, `nx_image`, `scholar` and the `fine` cap are no longer direct dependencies. 2026-12-11.
 
 * [x] **Outdated dependencies** — Phoenix 1.8.18, LiveView 1.2, bandit 1.15, req 0.7, tailwind 0.5, dns_cluster 0.3; esbuild 0.28.2 and Tailwind 4.3.5 binaries. 2026-12-11.
 

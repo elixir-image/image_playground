@@ -60,34 +60,17 @@ defmodule ImagePlayground.MixProject do
       {:bandit, "~> 1.15"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
 
-      # The image org, from Hex.
-      {:image, "~> 0.67"},
-      {:image_plug, "~> 0.1"},
-      {:image_vision, "~> 0.3"},
-      {:image_components, "~> 0.1"},
-      {:color, "~> 0.13"},
+      # The image org, from Hex. `image_vision` brings Nx, EXLA and
+      # Req, and caps `fine` below 0.2 until an EXLA 0.13 release
+      # builds with it.
+      {:image, "~> 1.0"},
+      {:image_plug, "~> 0.4"},
+      {:image_components, "~> 0.3"},
+      {:image_vision, "~> 0.5"},
 
-      # Optional but required for image_vision face detection
-      # / background removal / classification at runtime.
-      {:ortex, "~> 0.1"},
-      {:nx, "~> 0.12"},
-      {:exla, "~> 0.12"},
-      {:nx_image, "~> 0.1"},
-
-      # Temporary ceiling. EXLA 0.13.1 and 1.0.0 require `fine ~> 0.1`
-      # but do not compile against fine 0.2.0 (no `try_decode` in their
-      # `fine::Decoder<xla::Shape>`); only EXLA 1.1 builds with it. Ortex
-      # 0.1.10 keeps Nx, and so EXLA, below 1.0, so a fresh resolution
-      # picks EXLA 0.13.1 with fine 0.2.0 and fails. Remove once an EXLA
-      # 0.13 release requires `fine ~> 0.1.0`.
-      {:fine, "~> 0.1.6", runtime: false},
-
-      # Image needs Nx-aware extras for k_means / palette /
-      # tensor interop.
-      {:scholar, "~> 0.3"},
-
-      # HTTP source resolver in image_plug.
-      {:req, "~> 0.5"}
+      # Enables `image_vision`'s ONNX models: face detection behind
+      # `gravity = face`.
+      {:ortex, "~> 0.1"}
     ]
   end
 
