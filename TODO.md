@@ -4,8 +4,6 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Open
 
-* [ ] **Stop a crafted tint from crashing the LiveView** — `hex_to_rgb/1` in `playground_live.ex` calls `String.to_integer(r, 16)`, which raises for `#zzzzzz`; use `Integer.parse(r, 16)`.
-
 * [ ] **Return errors from `Uploads.store_path/2`** — it uses `File.read!`/`File.write!` and its caller matches `{:ok, _} =`, so a disk failure crashes the upload.
 
 * [ ] **Bring the code to the house style** — keyword-form `def ..., do:` throughout `playground_live.ex`, `opts` in `application.ex`, `rescue` as control flow in `disk_cache.ex`, single-line pipelines.
@@ -25,6 +23,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **Crafted control events** — a malformed tint, or a list or map sent for any control, no longer crashes the LiveView; tint accepts only `#rrggbb`. 2026-12-11.
 
 * [x] **README, licence and Dockerfile** — README in the house style with current setup; `LICENSE.md` with the vendored daisyUI and topbar licences; the self-hosted `Dockerfile` builds from this directory. 2026-12-11.
 

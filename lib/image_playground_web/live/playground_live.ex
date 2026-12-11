@@ -40,6 +40,9 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   @max_upload_bytes 10_000_000
   @accept ~w(.jpg .jpeg .png .gif .webp .avif)
 
+  defguardp is_hex_digit(character)
+            when character in ?0..?9 or character in ?a..?f or character in ?A..?F
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
@@ -173,7 +176,14 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   defp put_tint(pipeline, "#000000"), do: drop_op(pipeline, Ops.Tint)
   defp put_tint(pipeline, ""), do: drop_op(pipeline, Ops.Tint)
   defp put_tint(pipeline, nil), do: drop_op(pipeline, Ops.Tint)
-  defp put_tint(pipeline, "#" <> _ = hex), do: put_op(pipeline, %Ops.Tint{color: hex_to_rgb(hex)})
+
+  defp put_tint(pipeline, "#" <> _ = hex) do
+    case hex_to_rgb(hex) do
+      {:ok, rgb} -> put_op(pipeline, %Ops.Tint{color: rgb})
+      :error -> pipeline
+    end
+  end
+
   defp put_tint(pipeline, _), do: pipeline
 
   defp drop_op(pipeline, module) do
@@ -181,11 +191,28 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     %{pipeline | ops: others}
   end
 
-  defp hex_to_rgb("#" <> <<r::binary-2, g::binary-2, b::binary-2>>) do
-    [String.to_integer(r, 16), String.to_integer(g, 16), String.to_integer(b, 16)]
+  # A colour picker sends `#rrggbb`. Anything else, including signed
+  # or non-hex digits that `String.to_integer/2` would accept or raise
+  # on, is refused, so a crafted event cannot crash the LiveView.
+  defp hex_to_rgb("#" <> <<red::binary-2, green::binary-2, blue::binary-2>>) do
+    with {:ok, red} <- hex_byte(red),
+         {:ok, green} <- hex_byte(green),
+         {:ok, blue} <- hex_byte(blue) do
+      {:ok, [red, green, blue]}
+    end
   end
 
-  defp hex_to_rgb(_), do: [0, 0, 0]
+  defp hex_to_rgb(_hex) do
+    :error
+  end
+
+  defp hex_byte(<<high, low>> = byte) when is_hex_digit(high) and is_hex_digit(low) do
+    {:ok, String.to_integer(byte, 16)}
+  end
+
+  defp hex_byte(_byte) do
+    :error
+  end
 
   defp parse_int(""), do: nil
   defp parse_int(nil), do: nil
@@ -199,6 +226,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp parse_int(n) when is_integer(n), do: n
 
+  # A crafted event can send a list or a map for any control.
+  defp parse_int(_other) do
+    nil
+  end
+
   defp parse_float(""), do: nil
   defp parse_float(nil), do: nil
 
@@ -211,11 +243,19 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp parse_float(n) when is_number(n), do: n * 1.0
 
+  defp parse_float(_other) do
+    nil
+  end
+
   defp parse_atom("", _allowed), do: nil
   defp parse_atom(nil, _allowed), do: nil
 
   defp parse_atom(s, allowed) when is_binary(s) do
     Enum.find(allowed, fn a -> Atom.to_string(a) == s end)
+  end
+
+  defp parse_atom(_other, _allowed) do
+    nil
   end
 
   # ---- IR mutators ------------------------------------------------
