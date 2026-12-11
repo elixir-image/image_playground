@@ -4,13 +4,11 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Open
 
-* [ ] **Update the remaining outdated dependencies** — phoenix 1.8.18, bandit 1.15, req 0.7, nx_image 0.2, tailwind 0.5; phoenix_live_view 1.2 needs the `~> 1.1.0` requirement widened.
+* [ ] **Move to Image 1.0** — `image ~> 1.0`, `color ~> 1.2`, `image_plug ~> 0.4`, `image_components ~> 0.3`, `image_vision ~> 0.5`; remove `scholar`. `image_vision` 0.5.0 is on hex, so nothing blocks it. Then `nx_image` 0.2 and `lazy_html` 0.1.16 once Nx 1.0 and fine 0.2 are allowed.
 
 * [ ] **Silence the OTP 29 SCTP notice** — the release prints "Failed open sctp dynamic library: libsctp.so.1" at start; add `libsctp1` to both Dockerfiles' runtime packages.
 
 ## Blocked
-
-* [ ] **Move to Image 1.0** — `image ~> 1.0`, `color ~> 1.2`, `image_plug ~> 0.4`, `image_components ~> 0.3`, `image_vision ~> 0.5`; remove `scholar`. Blocked on `image_vision` 0.5, the last sibling still requiring `image ~> 0.66`.
 
 * [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, and never stores error or fallback responses, which `DiskCache` does today (its `cacheable?/1` checks only for status 200). Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
 
@@ -19,6 +17,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **Outdated dependencies** — Phoenix 1.8.18, LiveView 1.2, bandit 1.15, req 0.7, tailwind 0.5, dns_cluster 0.3; esbuild 0.28.2 and Tailwind 4.3.5 binaries. 2026-12-11.
 
 * [x] **House style** — block-form `def`s and `if`s, `options`, multi-line pipelines, full variable names, no `rescue` in `DiskCache`, list emptiness by shape. 2026-12-11.
 
