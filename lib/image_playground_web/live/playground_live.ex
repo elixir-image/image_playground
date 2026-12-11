@@ -78,7 +78,12 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   @impl true
   def handle_event("select_cdn", %{"cdn" => cdn}, socket) do
-    {:noreply, assign(socket, :selected_cdn, parse_atom(cdn, ~w(cloudflare cloudinary imgix imagekit iiif)a) || :cloudflare)}
+    {:noreply,
+     assign(
+       socket,
+       :selected_cdn,
+       parse_atom(cdn, ~w(cloudflare cloudinary imgix imagekit iiif)a) || :cloudflare
+     )}
   end
 
   @impl true
@@ -124,20 +129,42 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp apply_field(p, "width", v), do: put_resize(p, :width, parse_int(v))
   defp apply_field(p, "height", v), do: put_resize(p, :height, parse_int(v))
-  defp apply_field(p, "fit", v), do: put_resize(p, :fit, parse_atom(v, ~w(contain cover crop pad scale_down squeeze)a))
-  defp apply_field(p, "gravity", v), do: put_resize(p, :gravity, parse_atom(v, ~w(center auto face north south east west north_east north_west south_east south_west)a))
+
+  defp apply_field(p, "fit", v),
+    do: put_resize(p, :fit, parse_atom(v, ~w(contain cover crop pad scale_down squeeze)a))
+
+  defp apply_field(p, "gravity", v),
+    do:
+      put_resize(
+        p,
+        :gravity,
+        parse_atom(
+          v,
+          ~w(center auto face north south east west north_east north_west south_east south_west)a
+        )
+      )
+
   defp apply_field(p, "dpr", v), do: put_resize(p, :dpr, parse_int(v) || 1)
   defp apply_field(p, "face_zoom", v), do: put_resize(p, :face_zoom, parse_float(v) || 0.0)
-  defp apply_field(p, "format", v), do: put_format(p, :type, parse_atom(v, ~w(auto jpeg png webp avif)a) || :auto)
+
+  defp apply_field(p, "format", v),
+    do: put_format(p, :type, parse_atom(v, ~w(auto jpeg png webp avif)a) || :auto)
+
   defp apply_field(p, "quality", v), do: put_format(p, :quality, parse_int(v) || 80)
-  defp apply_field(p, "metadata", v), do: put_format(p, :metadata, parse_atom(v, ~w(keep none copyright)a) || :copyright)
+
+  defp apply_field(p, "metadata", v),
+    do: put_format(p, :metadata, parse_atom(v, ~w(keep none copyright)a) || :copyright)
+
   defp apply_field(p, "blur", v), do: put_op(p, %Ops.Blur{sigma: parse_float(v) || 0.0})
   defp apply_field(p, "sharpen", v), do: put_op(p, %Ops.Sharpen{sigma: parse_float(v) || 0.0})
   defp apply_field(p, "brightness", v), do: put_adjust(p, :brightness, parse_float(v) || 1.0)
   defp apply_field(p, "contrast", v), do: put_adjust(p, :contrast, parse_float(v) || 1.0)
   defp apply_field(p, "saturation", v), do: put_adjust(p, :saturation, parse_float(v) || 1.0)
   defp apply_field(p, "gamma", v), do: put_adjust(p, :gamma, parse_float(v) || 1.0)
-  defp apply_field(p, "vignette", v), do: put_op(p, %Ops.Vignette{strength: parse_float(v) || 0.0})
+
+  defp apply_field(p, "vignette", v),
+    do: put_op(p, %Ops.Vignette{strength: parse_float(v) || 0.0})
+
   defp apply_field(p, "tint", v), do: put_tint(p, v)
   defp apply_field(p, _, _), do: p
 
@@ -162,6 +189,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp parse_int(""), do: nil
   defp parse_int(nil), do: nil
+
   defp parse_int(s) when is_binary(s) do
     case Integer.parse(s) do
       {integer, _rest} -> integer
@@ -173,6 +201,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp parse_float(""), do: nil
   defp parse_float(nil), do: nil
+
   defp parse_float(s) when is_binary(s) do
     case Float.parse(s) do
       {float, _rest} -> float
@@ -269,19 +298,27 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       <header style="position:sticky;top:0;z-index:10;background:var(--ip-surface);border-bottom:1px solid var(--ip-border);padding:12px 20px;">
         <div style="max-width:1400px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:16px;">
           <div style="display:flex;align-items:center;gap:10px;">
-            <img src={~p"/images/logo.jpg"} alt="" width="28" height="28" style="display:block;border-radius:6px;" />
+            <img
+              src={~p"/images/logo.jpg"}
+              alt=""
+              width="28"
+              height="28"
+              style="display:block;border-radius:6px;"
+            />
             <h1 style="margin:0;font-size:16px;font-weight:600;letter-spacing:0.01em;">
               <a
                 href="https://github.com/elixir-image"
                 target="_blank"
                 rel="noopener"
                 class="ip-heading-link"
+                phx-no-format
               >Image</a>
               <a
                 href="https://github.com/elixir-image/image_playground"
                 target="_blank"
                 rel="noopener"
                 class="ip-heading-link"
+                phx-no-format
               >Playground</a>
             </h1>
           </div>
@@ -322,9 +359,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             {format_bytes(@uploading_entry.client_size)} · {@uploading_entry.progress}%
           </div>
           <div style="height:6px;background:var(--ip-border);border-radius:3px;overflow:hidden;max-width:320px;margin:0 auto;">
-            <div
-              style={"height:100%;background:var(--ip-accent);width:#{@uploading_entry.progress}%;transition:width 120ms linear;"}
-            >
+            <div style={"height:100%;background:var(--ip-accent);width:#{@uploading_entry.progress}%;transition:width 120ms linear;"}>
             </div>
           </div>
         <% else %>
@@ -339,7 +374,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <.live_file_input upload={@uploads.source_image} class="hidden" />
       </label>
 
-      <div :for={err <- upload_errors(@uploads.source_image)} style="color:#ef4444;font-size:13px;margin-top:16px;">
+      <div
+        :for={err <- upload_errors(@uploads.source_image)}
+        style="color:#ef4444;font-size:13px;margin-top:16px;"
+      >
         {error_to_string(err)}
       </div>
     </form>
@@ -364,8 +402,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
        URL.imgix(pipeline, source_path: source_path, host: provider_host(:imgix))},
       {:imagekit, "ImageKit",
        URL.imagekit(pipeline, source_path: source_path, host: provider_host(:imagekit))},
-      {:iiif, "IIIF",
-       URL.iiif(pipeline, source_path: source_path, host: provider_host(:iiif))}
+      {:iiif, "IIIF", URL.iiif(pipeline, source_path: source_path, host: provider_host(:iiif))}
     ]
 
     selected_url =
@@ -434,41 +471,88 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       |> assign(:format, current_format(assigns.pipeline))
       |> assign(:blur, current_op(assigns.pipeline, Ops.Blur, %Ops.Blur{sigma: 0.0}))
       |> assign(:sharpen, current_op(assigns.pipeline, Ops.Sharpen, %Ops.Sharpen{sigma: 0.0}))
-      |> assign(:vignette, current_op(assigns.pipeline, Ops.Vignette, %Ops.Vignette{strength: 0.0}))
+      |> assign(
+        :vignette,
+        current_op(assigns.pipeline, Ops.Vignette, %Ops.Vignette{strength: 0.0})
+      )
       |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
 
     ~H"""
-    <form phx-change="update_control" class="ip-card" style="display:flex;flex-direction:column;gap:18px;">
+    <form
+      phx-change="update_control"
+      class="ip-card"
+      style="display:flex;flex-direction:column;gap:18px;"
+    >
       <p class="ip-section-title" style="margin:0;">Resize</p>
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
         <label style="display:block;">
           <span class="ip-text-dim" style="font-size:11px;">Width</span>
-          <input type="number" name="width" value={@resize.width} min="1" class="ip-input" style="margin-top:4px;" phx-debounce="400" />
+          <input
+            type="number"
+            name="width"
+            value={@resize.width}
+            min="1"
+            class="ip-input"
+            style="margin-top:4px;"
+            phx-debounce="400"
+          />
         </label>
         <label style="display:block;">
           <span class="ip-text-dim" style="font-size:11px;">Height</span>
-          <input type="number" name="height" value={@resize.height} min="1" class="ip-input" style="margin-top:4px;" phx-debounce="400" />
+          <input
+            type="number"
+            name="height"
+            value={@resize.height}
+            min="1"
+            class="ip-input"
+            style="margin-top:4px;"
+            phx-debounce="400"
+          />
         </label>
       </div>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Fit</span>
         <select name="fit" class="ip-select" style="margin-top:4px;">
-          <option :for={f <- ~w(contain cover crop pad scale_down squeeze)} value={f} selected={to_string(@resize.fit) == f}>{f}</option>
+          <option
+            :for={f <- ~w(contain cover crop pad scale_down squeeze)}
+            value={f}
+            selected={to_string(@resize.fit) == f}
+          >
+            {f}
+          </option>
         </select>
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Gravity</span>
         <select name="gravity" class="ip-select" style="margin-top:4px;">
-          <option :for={g <- ~w(center auto face north south east west north_east north_west south_east south_west)} value={g} selected={to_string(@resize.gravity) == g}>{g}</option>
+          <option
+            :for={
+              g <-
+                ~w(center auto face north south east west north_east north_west south_east south_west)
+            }
+            value={g}
+            selected={to_string(@resize.gravity) == g}
+          >
+            {g}
+          </option>
         </select>
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">DPR ({@resize.dpr || 1})</span>
-        <input type="range" name="dpr" min="1" max="3" step="1" value={@resize.dpr || 1} style="margin-top:8px;" phx-debounce="400" />
+        <input
+          type="range"
+          name="dpr"
+          min="1"
+          max="3"
+          step="1"
+          value={@resize.dpr || 1}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;" title="Only takes effect with gravity=face">
@@ -476,43 +560,106 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
           Face zoom ({float_label(@resize.face_zoom || 0.0)})
           <span :if={@resize.gravity != :face} class="ip-text-faint">— set gravity=face</span>
         </span>
-        <input type="range" name="face_zoom" min="0" max="1" step="0.05" value={@resize.face_zoom || 0.0} style="margin-top:8px;" phx-debounce="400" />
+        <input
+          type="range"
+          name="face_zoom"
+          min="0"
+          max="1"
+          step="0.05"
+          value={@resize.face_zoom || 0.0}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
-      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Format</p>
+      <p
+        class="ip-section-title"
+        style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);"
+      >
+        Format
+      </p>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Type</span>
         <select name="format" class="ip-select" style="margin-top:4px;">
-          <option :for={t <- ~w(auto jpeg png webp avif)} value={t} selected={to_string(@format.type) == t}>{t}</option>
+          <option
+            :for={t <- ~w(auto jpeg png webp avif)}
+            value={t}
+            selected={to_string(@format.type) == t}
+          >
+            {t}
+          </option>
         </select>
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Quality ({@format.quality || 80})</span>
-        <input type="range" name="quality" min="1" max="100" step="1" value={@format.quality || 80} style="margin-top:8px;" phx-debounce="400" />
+        <input
+          type="range"
+          name="quality"
+          min="1"
+          max="100"
+          step="1"
+          value={@format.quality || 80}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Metadata</span>
         <select name="metadata" class="ip-select" style="margin-top:4px;">
-          <option :for={m <- ~w(keep none copyright)} value={m} selected={to_string(@format.metadata) == m}>{m}</option>
+          <option
+            :for={m <- ~w(keep none copyright)}
+            value={m}
+            selected={to_string(@format.metadata) == m}
+          >
+            {m}
+          </option>
         </select>
       </label>
 
-      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Effects</p>
+      <p
+        class="ip-section-title"
+        style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);"
+      >
+        Effects
+      </p>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Blur σ ({float_label(@blur.sigma)})</span>
-        <input type="range" name="blur" min="0" max="50" step="0.5" value={@blur.sigma} style="margin-top:8px;" phx-debounce="400" />
+        <input
+          type="range"
+          name="blur"
+          min="0"
+          max="50"
+          step="0.5"
+          value={@blur.sigma}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;">
-        <span class="ip-text-dim" style="font-size:11px;">Sharpen σ ({float_label(@sharpen.sigma)})</span>
-        <input type="range" name="sharpen" min="0" max="10" step="0.1" value={@sharpen.sigma} style="margin-top:8px;" phx-debounce="400" />
+        <span class="ip-text-dim" style="font-size:11px;">
+          Sharpen σ ({float_label(@sharpen.sigma)})
+        </span>
+        <input
+          type="range"
+          name="sharpen"
+          min="0"
+          max="10"
+          step="0.1"
+          value={@sharpen.sigma}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
-      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">
+      <p
+        class="ip-section-title"
+        style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);"
+      >
         Stylize
       </p>
       <p class="ip-text-faint" style="margin:0;font-size:10px;line-height:1.4;">
@@ -522,35 +669,99 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       </p>
 
       <label style="display:block;">
-        <span class="ip-text-dim" style="font-size:11px;">Vignette ({float_label(@vignette.strength)})</span>
-        <input type="range" name="vignette" min="0" max="1" step="0.05" value={@vignette.strength} style="margin-top:8px;" phx-debounce="400" />
+        <span class="ip-text-dim" style="font-size:11px;">
+          Vignette ({float_label(@vignette.strength)})
+        </span>
+        <input
+          type="range"
+          name="vignette"
+          min="0"
+          max="1"
+          step="0.05"
+          value={@vignette.strength}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:flex;align-items:center;gap:8px;">
         <span class="ip-text-dim" style="font-size:11px;flex:1;">Tint colour</span>
-        <input type="color" name="tint" value={tint_hex(@tint)} phx-debounce="400" style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;" />
+        <input
+          type="color"
+          name="tint"
+          value={tint_hex(@tint)}
+          phx-debounce="400"
+          style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;"
+        />
       </label>
 
-      <p class="ip-section-title" style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);">Adjust</p>
+      <p
+        class="ip-section-title"
+        style="margin:8px 0 0 0;padding-top:12px;border-top:1px solid var(--ip-border);"
+      >
+        Adjust
+      </p>
 
       <label style="display:block;">
-        <span class="ip-text-dim" style="font-size:11px;">Brightness ({float_label(@adjust.brightness)})</span>
-        <input type="range" name="brightness" min="0" max="2" step="0.05" value={@adjust.brightness} style="margin-top:8px;" phx-debounce="400" />
+        <span class="ip-text-dim" style="font-size:11px;">
+          Brightness ({float_label(@adjust.brightness)})
+        </span>
+        <input
+          type="range"
+          name="brightness"
+          min="0"
+          max="2"
+          step="0.05"
+          value={@adjust.brightness}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;">
-        <span class="ip-text-dim" style="font-size:11px;">Contrast ({float_label(@adjust.contrast)})</span>
-        <input type="range" name="contrast" min="0" max="2" step="0.05" value={@adjust.contrast} style="margin-top:8px;" phx-debounce="400" />
+        <span class="ip-text-dim" style="font-size:11px;">
+          Contrast ({float_label(@adjust.contrast)})
+        </span>
+        <input
+          type="range"
+          name="contrast"
+          min="0"
+          max="2"
+          step="0.05"
+          value={@adjust.contrast}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;">
-        <span class="ip-text-dim" style="font-size:11px;">Saturation ({float_label(@adjust.saturation)})</span>
-        <input type="range" name="saturation" min="0" max="2" step="0.05" value={@adjust.saturation} style="margin-top:8px;" phx-debounce="400" />
+        <span class="ip-text-dim" style="font-size:11px;">
+          Saturation ({float_label(@adjust.saturation)})
+        </span>
+        <input
+          type="range"
+          name="saturation"
+          min="0"
+          max="2"
+          step="0.05"
+          value={@adjust.saturation}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Gamma ({float_label(@adjust.gamma)})</span>
-        <input type="range" name="gamma" min="0.1" max="3" step="0.05" value={@adjust.gamma} style="margin-top:8px;" phx-debounce="400" />
+        <input
+          type="range"
+          name="gamma"
+          min="0.1"
+          max="3"
+          step="0.05"
+          value={@adjust.gamma}
+          style="margin-top:8px;"
+          phx-debounce="400"
+        />
       </label>
     </form>
     """
@@ -630,8 +841,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       <%= if @render_mode == :picture do %>
         <p class="ip-section-title" style="margin:8px 0 0 0;">Picture sources</p>
         <p class="ip-text-faint" style="margin:0;font-size:11px;">
-          Each format becomes a <code style="font-family:ui-monospace,monospace;">&lt;source srcset&gt;</code> row.
-          The fallback <code style="font-family:ui-monospace,monospace;">&lt;img&gt;</code> uses the Format select if set, otherwise the original.
+          Each format becomes a
+          <code style="font-family:ui-monospace,monospace;">&lt;source srcset&gt;</code>
+          row.
+          The fallback <code style="font-family:ui-monospace,monospace;">&lt;img&gt;</code>
+          uses the Format select if set, otherwise the original.
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <button
@@ -642,7 +856,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             class="ip-button"
             style={
               if(fmt in @picture_formats,
-                do: "border-color:var(--ip-accent);background:color-mix(in srgb, var(--ip-accent) 10%, var(--ip-surface-2));",
+                do:
+                  "border-color:var(--ip-accent);background:color-mix(in srgb, var(--ip-accent) 10%, var(--ip-surface-2));",
                 else: ""
               )
             }
@@ -659,8 +874,12 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     ~H"""
     <div class="ip-card">
       <p class="ip-section-title" style="margin:0 0 8px 0;">Source</p>
-      <p style="margin:0;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;">{@source.filename}</p>
-      <p class="ip-text-faint" style="margin:4px 0 0 0;font-size:11px;">{format_bytes(@source.size)}</p>
+      <p style="margin:0;font-family:ui-monospace,monospace;font-size:12px;word-break:break-all;">
+        {@source.filename}
+      </p>
+      <p class="ip-text-faint" style="margin:4px 0 0 0;font-size:11px;">
+        {format_bytes(@source.size)}
+      </p>
       <button
         type="button"
         phx-click="clear_source"
@@ -787,7 +1006,9 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <h2 class="ip-section-title" style="margin:0;">HEEx</h2>
         <div style="display:flex;align-items:center;gap:12px;">
           <p class="ip-text-dim" style="margin:0;font-size:11px;">
-            Drop straight into a Phoenix template — needs <code style="font-family:ui-monospace,monospace;">image_components</code> in deps.
+            Drop straight into a Phoenix template — needs
+            <code style="font-family:ui-monospace,monospace;">image_components</code>
+            in deps.
           </p>
           <button
             type="button"
@@ -896,7 +1117,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
           <% end %>
         </div>
       </div>
-      <p class="ip-text-dim" style="margin:16px 0 0 0;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;">
+      <p
+        class="ip-text-dim"
+        style="margin:16px 0 0 0;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;"
+      >
         {@preview_url}
       </p>
     </div>

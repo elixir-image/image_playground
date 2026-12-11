@@ -149,8 +149,13 @@ defmodule ImagePlaygroundWeb.DiskCacheTest do
     test "Accept header is part of the key (format=auto varies on it)", %{cache_dir: cache_dir} do
       opts = DiskCache.init(inner: {EchoBuffered, body: "x"}, cache_dir: cache_dir)
 
-      conn(:get, "/img") |> Plug.Conn.put_req_header("accept", "image/avif") |> DiskCache.call(opts)
-      conn(:get, "/img") |> Plug.Conn.put_req_header("accept", "image/webp") |> DiskCache.call(opts)
+      conn(:get, "/img")
+      |> Plug.Conn.put_req_header("accept", "image/avif")
+      |> DiskCache.call(opts)
+
+      conn(:get, "/img")
+      |> Plug.Conn.put_req_header("accept", "image/webp")
+      |> DiskCache.call(opts)
 
       bin_count =
         cache_dir |> File.ls!() |> Enum.count(&String.ends_with?(&1, ".bin"))

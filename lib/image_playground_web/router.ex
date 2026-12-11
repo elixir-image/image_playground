@@ -37,12 +37,10 @@ defmodule ImagePlaygroundWeb.Router do
   # so repeat slider sweeps over the same URL collapse to a
   # `sendfile(2)` instead of re-running the libvips pipeline.
   forward "/img", ImagePlaygroundWeb.DiskCache,
-    inner:
-      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudflare, []}}
+    inner: {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudflare, []}}
 
   forward "/cloudinary", ImagePlaygroundWeb.DiskCache,
-    inner:
-      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudinary, []}}
+    inner: {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudinary, []}}
 
   # ImageKit URL form is `<host>/<endpoint>/tr:<opts>/<source>`.
   # The provider's parser doesn't auto-detect the endpoint
@@ -57,8 +55,7 @@ defmodule ImagePlaygroundWeb.Router do
        provider: {Image.Plug.Provider.ImageKit, [endpoint: "demo"]}}
 
   forward "/imgix", ImagePlaygroundWeb.DiskCache,
-    inner:
-      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Imgix, []}}
+    inner: {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Imgix, []}}
 
   # IIIF Image API 3.0. The default endpoint segment in
   # `Image.Plug.Provider.IIIF` is `iiif/3`; we forward at `/iiif/3`
@@ -68,6 +65,5 @@ defmodule ImagePlaygroundWeb.Router do
   # keeps the URL the same as the canonical IIIF form.)
   forward "/iiif/3", ImagePlaygroundWeb.DiskCache,
     inner:
-      {ImagePlaygroundWeb.RuntimeImagePlug,
-       provider: {Image.Plug.Provider.IIIF, [endpoint: ""]}}
+      {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.IIIF, [endpoint: ""]}}
 end
