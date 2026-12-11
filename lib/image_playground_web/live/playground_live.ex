@@ -211,6 +211,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     put_tint(pipeline, value)
   end
 
+  defp apply_field(pipeline, "background", value) do
+    put_background(pipeline, value)
+  end
+
   defp apply_field(pipeline, _, _) do
     pipeline
   end
@@ -238,6 +242,36 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp put_tint(pipeline, _) do
     pipeline
+  end
+
+  # The pad colour takes a hex colour like `#aabbcc` from a
+  # `<input type="color">`. White is every provider's default padding,
+  # so white (or an empty value) drops the op.
+  defp put_background(pipeline, "") do
+    drop_op(pipeline, Ops.Background)
+  end
+
+  defp put_background(pipeline, nil) do
+    drop_op(pipeline, Ops.Background)
+  end
+
+  defp put_background(pipeline, "#" <> _ = hex) do
+    case hex_to_rgb(hex) do
+      {:ok, _rgb} -> put_background_color(pipeline, String.downcase(hex))
+      :error -> pipeline
+    end
+  end
+
+  defp put_background(pipeline, _) do
+    pipeline
+  end
+
+  defp put_background_color(pipeline, "#ffffff") do
+    drop_op(pipeline, Ops.Background)
+  end
+
+  defp put_background_color(pipeline, hex) do
+    put_op(pipeline, %Ops.Background{color: hex})
   end
 
   defp drop_op(pipeline, module) do
@@ -462,6 +496,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
     ~H"""
     <form
+      id="upload-form"
       phx-change="validate"
       phx-submit="validate"
       phx-drop-target={@uploads.source_image.ref}
@@ -603,9 +638,14 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         current_op(assigns.pipeline, Ops.Vignette, %Ops.Vignette{strength: 0.0})
       )
       |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
+      |> assign(
+        :background,
+        current_op(assigns.pipeline, Ops.Background, %Ops.Background{color: "#ffffff"})
+      )
 
     ~H"""
     <form
+      id="control-form"
       phx-change="update_control"
       class="ip-card"
       style="display:flex;flex-direction:column;gap:18px;"
@@ -650,6 +690,17 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             {fit_option}
           </option>
         </select>
+      </label>
+
+      <label style="display:flex;align-items:center;gap:8px;">
+        <span class="ip-text-dim" style="font-size:11px;flex:1;">Pad colour</span>
+        <input
+          type="color"
+          name="background"
+          value={@background.color}
+          phx-debounce="400"
+          style="background:transparent;border:1px solid var(--ip-border);border-radius:4px;height:24px;width:48px;padding:0;cursor:pointer;"
+        />
       </label>
 
       <label style="display:block;">
@@ -1110,6 +1161,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     sharpen = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Sharpen end)
     vignette = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Vignette end)
     tint = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Tint end)
+    background = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Background end)
     output = pipeline.output
 
     []
@@ -1129,6 +1181,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     |> attr_if(adjust, :gamma, &reject_default(Map.get(&1, :gamma), 1.0))
     |> attr_if(vignette, :vignette, &reject_default(Map.get(&1, :strength), 0.0))
     |> attr_if(tint, :tint, &Map.get(&1, :color))
+    |> attr_if(background, :background, &Map.get(&1, :color))
   end
 
   defp attr_if(acc, nil, _key, _fun) do

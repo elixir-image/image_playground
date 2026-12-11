@@ -2,17 +2,13 @@
 
 Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 review found. The review is in the session notes, not in this repository; the items below carry what matters.
 
+## In progress
+
+* [ ] **Land the release-review work on hex requirements** — against path dependencies (2026-12-11), `DiskCache` is replaced by `Image.Plug.DerivativeCache.File` on `/data/derivatives` (2 GB cap), the four corner gravities are back in the render test, new tests check that each gravity crops where it says, each fit gives the expected size and each pad fills with the new pad-colour control's colour, and the error placeholder test asserts the full 400×300 image. Commit it once `image` 1.1, image_plug 0.4.1, image_components 0.3.1 and image_vision 0.6 are on hex and `mix.exs` names them (the path block's comment lists the requirements).
+
 ## Blocked
 
-* [ ] **Widen `image_vision` to `~> 0.6`** — it is held at `~> 0.5.0` because 0.6 returns `{:ok, faces}` from `Image.FaceDetection.detect/1`, which image_plug 0.4.0's `face_aware.ex` does not handle. Blocked on an image_plug release that handles it.
-
-* [ ] **Visible error placeholder in development** — with untrusted loaders blocked, image_plug's error image (drawn from SVG) falls back to a 1×1 transparent PNG; the `x-image-plug-error` header and the log still report the error. Blocked on image_plug 0.4.1, which draws the placeholder with `Image.Text` instead; 0.4.1 itself waits on `image` 1.1.0.
-
-* [ ] **Corner gravities on the Cloudflare route** — `north_east`, `north_west`, `south_east` and `south_west` render image_plug's error placeholder through `/img`, because image_components 0.3.0 writes them as `gravity=north_east`, which the Cloudflare grammar lacks; add them to the render test's `@control_values` once fixed. Blocked on an image_components release that projects them as coordinates (`1x0` and the rest).
-
 * [ ] **`lazy_html` 0.1.16** — 0.1.14 and later need `fine ~> 0.2`, which EXLA 0.13 cannot build with. Blocked on an ortex release that allows Nx 1.0, and so EXLA 1.1.
-
-* [ ] **Replace `DiskCache` with image_plug's derivative cache** — `Image.Plug.DerivativeCache.File` on `/data/cache` with `:max_bytes` sized for the shared 3 GB volume; it evicts, which `DiskCache` does not, so `DiskCache` can fill the volume. Blocked on image_plug 0.4.1, whose ETag includes the library versions, so renders made before an upgrade are not served after it.
 
 ## Done
 
