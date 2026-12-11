@@ -7,6 +7,15 @@ config :image_playground, ImagePlaygroundWeb.Endpoint,
   secret_key_base: "gqk/Und/AXxGb8UQYBZFhfCGlzYdnLmjnSEl6ZOPrwG3SNlaOfa06YzA/gbjyUxm",
   server: false
 
+# Uploads and cached renders go to a scratch directory that
+# `test/test_helper.exs` empties at the start of each run, never to
+# `priv/uploads` or the production cache path `/data/cache`.
+test_tmp_dir = Path.join(System.tmp_dir!(), "image_playground_test")
+
+config :image_playground,
+  upload_dir: Path.join(test_tmp_dir, "uploads"),
+  disk_cache_dir: Path.join(test_tmp_dir, "cache")
+
 # Print only warnings and errors during test
 config :logger, level: :warning
 
