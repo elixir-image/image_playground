@@ -54,7 +54,11 @@ defmodule ImagePlaygroundWeb.CoreComponents do
     <div
       :if={msg = render_slot(@inner_block) || Phoenix.Flash.get(@flash, @kind)}
       id={@id}
-      phx-click={JS.push("lv:clear-flash", value: %{key: @kind}) |> hide("##{@id}")}
+      phx-click={
+        "lv:clear-flash"
+        |> JS.push(value: %{key: @kind})
+        |> hide("##{@id}")
+      }
       role="alert"
       class="toast toast-top toast-end z-50"
       {@rest}
@@ -182,12 +186,17 @@ defmodule ImagePlaygroundWeb.CoreComponents do
                 multiple pattern placeholder readonly required rows size step)
 
   def input(%{field: %Phoenix.HTML.FormField{} = field} = assigns) do
-    errors = if Phoenix.Component.used_input?(field), do: field.errors, else: []
+    errors =
+      if Phoenix.Component.used_input?(field) do
+        field.errors
+      else
+        []
+      end
 
     assigns
     |> assign(field: nil, id: assigns.id || field.id)
     |> assign(:errors, Enum.map(errors, &translate_error(&1)))
-    |> assign_new(:name, fn -> if assigns.multiple, do: field.name <> "[]", else: field.name end)
+    |> assign_new(:name, fn -> input_name(field, assigns.multiple) end)
     |> assign_new(:value, fn -> field.value end)
     |> input()
   end
@@ -239,7 +248,10 @@ defmodule ImagePlaygroundWeb.CoreComponents do
         <select
           id={@id}
           name={@name}
-          class={[@class || "w-full select", @errors != [] && (@error_class || "select-error")]}
+          class={[
+            @class || "w-full select",
+            match?([_ | _], @errors) && (@error_class || "select-error")
+          ]}
           multiple={@multiple}
           {@rest}
         >
@@ -262,7 +274,7 @@ defmodule ImagePlaygroundWeb.CoreComponents do
           name={@name}
           class={[
             @class || "w-full textarea",
-            @errors != [] && (@error_class || "textarea-error")
+            match?([_ | _], @errors) && (@error_class || "textarea-error")
           ]}
           {@rest}
         >{Form.normalize_value("textarea", @value)}</textarea>
@@ -285,7 +297,7 @@ defmodule ImagePlaygroundWeb.CoreComponents do
           value={Form.normalize_value(@type, @value)}
           class={[
             @class || "w-full input",
-            @errors != [] && (@error_class || "input-error")
+            match?([_ | _], @errors) && (@error_class || "input-error")
           ]}
           {@rest}
         />
@@ -314,12 +326,12 @@ defmodule ImagePlaygroundWeb.CoreComponents do
 
   def header(assigns) do
     ~H"""
-    <header class={[@actions != [] && "flex items-center justify-between gap-6", "pb-4"]}>
+    <header class={[match?([_ | _], @actions) && "flex items-center justify-between gap-6", "pb-4"]}>
       <div>
         <h1 class="text-lg font-semibold leading-8">
           {render_slot(@inner_block)}
         </h1>
-        <p :if={@subtitle != []} class="text-sm text-base-content/70">
+        <p :if={match?([_ | _], @subtitle)} class="text-sm text-base-content/70">
           {render_slot(@subtitle)}
         </p>
       </div>
@@ -364,7 +376,7 @@ defmodule ImagePlaygroundWeb.CoreComponents do
       <thead>
         <tr>
           <th :for={col <- @col}>{col[:label]}</th>
-          <th :if={@action != []}>
+          <th :if={match?([_ | _], @action)}>
             <span class="sr-only">Actions</span>
           </th>
         </tr>
@@ -378,7 +390,7 @@ defmodule ImagePlaygroundWeb.CoreComponents do
           >
             {render_slot(col, @row_item.(row))}
           </td>
-          <td :if={@action != []} class="w-0 font-semibold">
+          <td :if={match?([_ | _], @action)} class="w-0 font-semibold">
             <div class="flex gap-4">
               <%= for action <- @action do %>
                 {render_slot(action, @row_item.(row))}
@@ -471,17 +483,10 @@ defmodule ImagePlaygroundWeb.CoreComponents do
   @doc """
   Translates an error message using gettext.
   """
-  def translate_error({msg, opts}) do
-    # You can make use of gettext to translate error messages by
-    # uncommenting and adjusting the following code:
-
-    # if count = opts[:count] do
-    #   Gettext.dngettext(ImagePlaygroundWeb.Gettext, "errors", msg, msg, count, opts)
-    # else
-    #   Gettext.dgettext(ImagePlaygroundWeb.Gettext, "errors", msg, opts)
-    # end
-
-    Enum.reduce(opts, msg, fn {key, value}, acc ->
+  def translate_error({message, options}) do
+    # Changeset errors carry `%{key}` placeholders filled from
+    # `options`; this app has no translations.
+    Enum.reduce(options, message, fn {key, value}, acc ->
       String.replace(acc, "%{#{key}}", fn _ -> to_string(value) end)
     end)
   end
@@ -490,6 +495,16 @@ defmodule ImagePlaygroundWeb.CoreComponents do
   Translates the errors for a field from a keyword list of errors.
   """
   def translate_errors(errors, field) when is_list(errors) do
-    for {^field, {msg, opts}} <- errors, do: translate_error({msg, opts})
+    for {^field, {message, options}} <- errors do
+      translate_error({message, options})
+    end
+  end
+
+  defp input_name(field, true = _multiple) do
+    field.name <> "[]"
+  end
+
+  defp input_name(field, _multiple) do
+    field.name
   end
 end

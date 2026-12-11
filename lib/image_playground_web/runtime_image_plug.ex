@@ -34,7 +34,9 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlug do
   @behaviour Plug
 
   @impl Plug
-  def init(options), do: options
+  def init(options) do
+    options
+  end
 
   @impl Plug
   def call(conn, options) do

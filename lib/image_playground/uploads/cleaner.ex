@@ -13,7 +13,9 @@ defmodule ImagePlayground.Uploads.Cleaner do
   @interval :timer.minutes(30)
   @max_age 86_400
 
-  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def start_link(options) do
+    GenServer.start_link(__MODULE__, options, name: __MODULE__)
+  end
 
   @impl true
   def init(_opts) do
@@ -33,5 +35,7 @@ defmodule ImagePlayground.Uploads.Cleaner do
     {:noreply, state}
   end
 
-  defp schedule, do: Process.send_after(self(), :tick, @interval)
+  defp schedule do
+    Process.send_after(self(), :tick, @interval)
+  end
 end

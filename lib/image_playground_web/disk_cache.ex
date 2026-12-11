@@ -80,8 +80,8 @@ defmodule ImagePlaygroundWeb.DiskCache do
   def init(options) do
     inner =
       case Keyword.fetch!(options, :inner) do
-        {mod, opts} -> {mod, mod.init(opts)}
-        mod when is_atom(mod) -> {mod, mod.init([])}
+        {module, inner_options} -> {module, module.init(inner_options)}
+        module when is_atom(module) -> {module, module.init([])}
       end
 
     %{
@@ -95,8 +95,8 @@ defmodule ImagePlaygroundWeb.DiskCache do
   end
 
   @impl Plug
-  def call(conn, %{enabled?: false, inner: {inner_mod, inner_state}}) do
-    inner_mod.call(conn, inner_state)
+  def call(conn, %{enabled?: false, inner: {inner_module, inner_state}}) do
+    inner_module.call(conn, inner_state)
   end
 
   def call(conn, %{inner: inner, cache_dir: cache_dir}) do
@@ -126,15 +126,23 @@ defmodule ImagePlaygroundWeb.DiskCache do
     |> Conn.halt()
   end
 
-  defp put_header_if_present(conn, _key, nil), do: conn
-  defp put_header_if_present(conn, _key, ""), do: conn
-  defp put_header_if_present(conn, key, value), do: Conn.put_resp_header(conn, key, value)
+  defp put_header_if_present(conn, _key, nil) do
+    conn
+  end
+
+  defp put_header_if_present(conn, _key, "") do
+    conn
+  end
+
+  defp put_header_if_present(conn, key, value) do
+    Conn.put_resp_header(conn, key, value)
+  end
 
   # ---- cache miss ----
 
-  defp render_and_cache(conn, {inner_mod, inner_state}, body_path, meta_path) do
+  defp render_and_cache(conn, {inner_module, inner_state}, body_path, meta_path) do
     test_conn = build_capture_conn(conn)
-    captured = inner_mod.call(test_conn, inner_state)
+    captured = inner_module.call(test_conn, inner_state)
 
     if cacheable?(captured) do
       write_to_disk(captured, body_path, meta_path)
@@ -150,9 +158,11 @@ defmodule ImagePlaygroundWeb.DiskCache do
     path = "/" <> Enum.join(conn.path_info, "/")
 
     target =
-      if conn.query_string in [nil, ""],
-        do: path,
-        else: path <> "?" <> conn.query_string
+      if conn.query_string in [nil, ""] do
+        path
+      else
+        path <> "?" <> conn.query_string
+      end
 
     base = Plug.Test.conn(conn.method, target)
 
@@ -180,30 +190,45 @@ defmodule ImagePlaygroundWeb.DiskCache do
 
   # Only cache successful, finished responses with a body.
   defp cacheable?(%Conn{status: 200, state: state, resp_body: body})
-       when state in [:sent, :chunked] and is_binary(body) and body != "",
-       do: true
+       when state in [:sent, :chunked] and is_binary(body) and body != "" do
+    true
+  end
 
-  defp cacheable?(_), do: false
+  defp cacheable?(_) do
+    false
+  end
 
+  # A failed write is logged and the response is still served; it is
+  # rendered again on the next request. The body goes to a unique
+  # temporary file first, so concurrent misses for one key never
+  # interleave, and the meta file, which marks an entry as present, is
+  # written last.
   defp write_to_disk(captured, body_path, meta_path) do
-    File.mkdir_p!(Path.dirname(body_path))
+    temporary_path = "#{body_path}.#{System.unique_integer([:positive])}.tmp"
 
-    tmp = body_path <> ".tmp"
-    File.write!(tmp, captured.resp_body)
-    File.rename!(tmp, body_path)
+    result =
+      with :ok <- File.mkdir_p(Path.dirname(body_path)),
+           :ok <- File.write(temporary_path, captured.resp_body),
+           :ok <- File.rename(temporary_path, body_path) do
+        File.write(meta_path, encode_meta(captured))
+      end
 
-    File.write!(meta_path, encode_meta(captured))
-  rescue
-    error ->
-      Logger.warning("disk_cache write failed: #{inspect(error)}")
-      :ok
+    case result do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        _ = File.rm(temporary_path)
+        Logger.warning("disk_cache write failed: #{:file.format_error(reason)}")
+        :ok
+    end
   end
 
   # ---- meta encoding ----
 
   defp encode_meta(conn) do
-    content_type = Conn.get_resp_header(conn, "content-type") |> List.first("")
-    cache_control = Conn.get_resp_header(conn, "cache-control") |> List.first("")
+    content_type = first_header(conn, &Conn.get_resp_header/2, "content-type")
+    cache_control = first_header(conn, &Conn.get_resp_header/2, "cache-control")
     "content-type: #{content_type}\ncache-control: #{cache_control}\n"
   end
 
@@ -213,7 +238,7 @@ defmodule ImagePlaygroundWeb.DiskCache do
       |> String.split("\n", trim: true)
       |> Enum.reduce(%{}, fn line, acc ->
         case String.split(line, ": ", parts: 2) do
-          [k, v] -> Map.put(acc, k, v)
+          [key, value] -> Map.put(acc, key, value)
           _ -> acc
         end
       end)
@@ -224,7 +249,7 @@ defmodule ImagePlaygroundWeb.DiskCache do
   # ---- key ----
 
   defp cache_key(conn) do
-    accept = conn |> Conn.get_req_header("accept") |> List.first("")
+    accept = first_header(conn, &Conn.get_req_header/2, "accept")
 
     raw = [
       conn.method,
@@ -236,6 +261,14 @@ defmodule ImagePlaygroundWeb.DiskCache do
       accept
     ]
 
-    :crypto.hash(:sha256, raw) |> Base.url_encode64(padding: false)
+    :sha256
+    |> :crypto.hash(raw)
+    |> Base.url_encode64(padding: false)
+  end
+
+  defp first_header(conn, get_header, name) do
+    conn
+    |> get_header.(name)
+    |> List.first("")
   end
 end

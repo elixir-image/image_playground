@@ -132,54 +132,102 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     apply_field(pipeline, field, Map.get(params, field))
   end
 
-  defp update_pipeline(pipeline, _), do: pipeline
+  defp update_pipeline(pipeline, _) do
+    pipeline
+  end
 
-  defp apply_field(p, "width", v), do: put_resize(p, :width, parse_int(v))
-  defp apply_field(p, "height", v), do: put_resize(p, :height, parse_int(v))
+  defp apply_field(pipeline, "width", value) do
+    put_resize(pipeline, :width, parse_int(value))
+  end
 
-  defp apply_field(p, "fit", v),
-    do: put_resize(p, :fit, parse_atom(v, ~w(contain cover crop pad scale_down squeeze)a))
+  defp apply_field(pipeline, "height", value) do
+    put_resize(pipeline, :height, parse_int(value))
+  end
 
-  defp apply_field(p, "gravity", v),
-    do:
-      put_resize(
-        p,
-        :gravity,
-        parse_atom(
-          v,
-          ~w(center auto face north south east west north_east north_west south_east south_west)a
-        )
+  defp apply_field(pipeline, "fit", value) do
+    put_resize(pipeline, :fit, parse_atom(value, ~w(contain cover crop pad scale_down squeeze)a))
+  end
+
+  defp apply_field(pipeline, "gravity", value) do
+    put_resize(
+      pipeline,
+      :gravity,
+      parse_atom(
+        value,
+        ~w(center auto face north south east west north_east north_west south_east south_west)a
       )
+    )
+  end
 
-  defp apply_field(p, "dpr", v), do: put_resize(p, :dpr, parse_int(v) || 1)
-  defp apply_field(p, "face_zoom", v), do: put_resize(p, :face_zoom, parse_float(v) || 0.0)
+  defp apply_field(pipeline, "dpr", value) do
+    put_resize(pipeline, :dpr, parse_int(value) || 1)
+  end
 
-  defp apply_field(p, "format", v),
-    do: put_format(p, :type, parse_atom(v, ~w(auto jpeg png webp avif)a) || :auto)
+  defp apply_field(pipeline, "face_zoom", value) do
+    put_resize(pipeline, :face_zoom, parse_float(value) || 0.0)
+  end
 
-  defp apply_field(p, "quality", v), do: put_format(p, :quality, parse_int(v) || 80)
+  defp apply_field(pipeline, "format", value) do
+    put_format(pipeline, :type, parse_atom(value, ~w(auto jpeg png webp avif)a) || :auto)
+  end
 
-  defp apply_field(p, "metadata", v),
-    do: put_format(p, :metadata, parse_atom(v, ~w(keep none copyright)a) || :copyright)
+  defp apply_field(pipeline, "quality", value) do
+    put_format(pipeline, :quality, parse_int(value) || 80)
+  end
 
-  defp apply_field(p, "blur", v), do: put_op(p, %Ops.Blur{sigma: parse_float(v) || 0.0})
-  defp apply_field(p, "sharpen", v), do: put_op(p, %Ops.Sharpen{sigma: parse_float(v) || 0.0})
-  defp apply_field(p, "brightness", v), do: put_adjust(p, :brightness, parse_float(v) || 1.0)
-  defp apply_field(p, "contrast", v), do: put_adjust(p, :contrast, parse_float(v) || 1.0)
-  defp apply_field(p, "saturation", v), do: put_adjust(p, :saturation, parse_float(v) || 1.0)
-  defp apply_field(p, "gamma", v), do: put_adjust(p, :gamma, parse_float(v) || 1.0)
+  defp apply_field(pipeline, "metadata", value) do
+    put_format(pipeline, :metadata, parse_atom(value, ~w(keep none copyright)a) || :copyright)
+  end
 
-  defp apply_field(p, "vignette", v),
-    do: put_op(p, %Ops.Vignette{strength: parse_float(v) || 0.0})
+  defp apply_field(pipeline, "blur", value) do
+    put_op(pipeline, %Ops.Blur{sigma: parse_float(value) || 0.0})
+  end
 
-  defp apply_field(p, "tint", v), do: put_tint(p, v)
-  defp apply_field(p, _, _), do: p
+  defp apply_field(pipeline, "sharpen", value) do
+    put_op(pipeline, %Ops.Sharpen{sigma: parse_float(value) || 0.0})
+  end
+
+  defp apply_field(pipeline, "brightness", value) do
+    put_adjust(pipeline, :brightness, parse_float(value) || 1.0)
+  end
+
+  defp apply_field(pipeline, "contrast", value) do
+    put_adjust(pipeline, :contrast, parse_float(value) || 1.0)
+  end
+
+  defp apply_field(pipeline, "saturation", value) do
+    put_adjust(pipeline, :saturation, parse_float(value) || 1.0)
+  end
+
+  defp apply_field(pipeline, "gamma", value) do
+    put_adjust(pipeline, :gamma, parse_float(value) || 1.0)
+  end
+
+  defp apply_field(pipeline, "vignette", value) do
+    put_op(pipeline, %Ops.Vignette{strength: parse_float(value) || 0.0})
+  end
+
+  defp apply_field(pipeline, "tint", value) do
+    put_tint(pipeline, value)
+  end
+
+  defp apply_field(pipeline, _, _) do
+    pipeline
+  end
 
   # Tint takes a hex colour like `#aabbcc` from a `<input type="color">`.
   # Drop the op when the picker is in the unset state.
-  defp put_tint(pipeline, "#000000"), do: drop_op(pipeline, Ops.Tint)
-  defp put_tint(pipeline, ""), do: drop_op(pipeline, Ops.Tint)
-  defp put_tint(pipeline, nil), do: drop_op(pipeline, Ops.Tint)
+  defp put_tint(pipeline, "#000000") do
+    drop_op(pipeline, Ops.Tint)
+  end
+
+  defp put_tint(pipeline, "") do
+    drop_op(pipeline, Ops.Tint)
+  end
+
+  defp put_tint(pipeline, nil) do
+    drop_op(pipeline, Ops.Tint)
+  end
 
   defp put_tint(pipeline, "#" <> _ = hex) do
     case hex_to_rgb(hex) do
@@ -188,7 +236,9 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     end
   end
 
-  defp put_tint(pipeline, _), do: pipeline
+  defp put_tint(pipeline, _) do
+    pipeline
+  end
 
   defp drop_op(pipeline, module) do
     {_old, others} = pop_op(pipeline.ops, module)
@@ -218,44 +268,63 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     :error
   end
 
-  defp parse_int(""), do: nil
-  defp parse_int(nil), do: nil
+  defp parse_int("") do
+    nil
+  end
 
-  defp parse_int(s) when is_binary(s) do
-    case Integer.parse(s) do
+  defp parse_int(nil) do
+    nil
+  end
+
+  defp parse_int(string) when is_binary(string) do
+    case Integer.parse(string) do
       {integer, _rest} -> integer
       :error -> nil
     end
   end
 
-  defp parse_int(n) when is_integer(n), do: n
+  defp parse_int(number) when is_integer(number) do
+    number
+  end
 
   # A crafted event can send a list or a map for any control.
   defp parse_int(_other) do
     nil
   end
 
-  defp parse_float(""), do: nil
-  defp parse_float(nil), do: nil
+  defp parse_float("") do
+    nil
+  end
 
-  defp parse_float(s) when is_binary(s) do
-    case Float.parse(s) do
+  defp parse_float(nil) do
+    nil
+  end
+
+  defp parse_float(string) when is_binary(string) do
+    case Float.parse(string) do
       {float, _rest} -> float
       :error -> nil
     end
   end
 
-  defp parse_float(n) when is_number(n), do: n * 1.0
+  defp parse_float(number) when is_number(number) do
+    number * 1.0
+  end
 
   defp parse_float(_other) do
     nil
   end
 
-  defp parse_atom("", _allowed), do: nil
-  defp parse_atom(nil, _allowed), do: nil
+  defp parse_atom("", _allowed) do
+    nil
+  end
 
-  defp parse_atom(s, allowed) when is_binary(s) do
-    Enum.find(allowed, fn a -> Atom.to_string(a) == s end)
+  defp parse_atom(nil, _allowed) do
+    nil
+  end
+
+  defp parse_atom(string, allowed) when is_binary(string) do
+    Enum.find(allowed, fn atom -> Atom.to_string(atom) == string end)
   end
 
   defp parse_atom(_other, _allowed) do
@@ -288,7 +357,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp pop_op(ops, module) do
-    {match, rest} = Enum.split_with(ops, fn o -> o.__struct__ == module end)
+    {match, rest} = Enum.split_with(ops, fn op -> op.__struct__ == module end)
     {List.first(match), rest}
   end
 
@@ -458,9 +527,10 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     ]
 
     selected_url =
-      Enum.find_value(cdn_urls, fn {id, _, url} ->
-        if id == assigns.selected_cdn, do: url
-      end) || elem(hd(cdn_urls), 2)
+      case List.keyfind(cdn_urls, assigns.selected_cdn, 0) do
+        {_id, _label, url} -> url
+        nil -> elem(hd(cdn_urls), 2)
+      end
 
     image_attrs = pipeline_to_image_attrs(pipeline)
 
@@ -501,19 +571,24 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # ---- pipeline value readers (for control defaults) -------------
 
   defp current_resize(pipeline) do
-    Enum.find(pipeline.ops, %Ops.Resize{}, fn o -> o.__struct__ == Ops.Resize end)
+    Enum.find(pipeline.ops, %Ops.Resize{}, fn op -> op.__struct__ == Ops.Resize end)
   end
 
   defp current_adjust(pipeline) do
-    Enum.find(pipeline.ops, %Ops.Adjust{}, fn o -> o.__struct__ == Ops.Adjust end)
+    Enum.find(pipeline.ops, %Ops.Adjust{}, fn op -> op.__struct__ == Ops.Adjust end)
   end
 
   defp current_op(pipeline, module, default) do
-    Enum.find(pipeline.ops, default, fn o -> o.__struct__ == module end)
+    Enum.find(pipeline.ops, default, fn op -> op.__struct__ == module end)
   end
 
-  defp current_format(%Pipeline{output: nil}), do: %Ops.Format{type: :auto, quality: 80}
-  defp current_format(%Pipeline{output: f}), do: f
+  defp current_format(%Pipeline{output: nil}) do
+    %Ops.Format{type: :auto, quality: 80}
+  end
+
+  defp current_format(%Pipeline{output: f}) do
+    f
+  end
 
   defp render_controls(assigns) do
     assigns =
@@ -568,11 +643,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <span class="ip-text-dim" style="font-size:11px;">Fit</span>
         <select name="fit" class="ip-select" style="margin-top:4px;">
           <option
-            :for={f <- ~w(contain cover crop pad scale_down squeeze)}
-            value={f}
-            selected={to_string(@resize.fit) == f}
+            :for={fit_option <- ~w(contain cover crop pad scale_down squeeze)}
+            value={fit_option}
+            selected={to_string(@resize.fit) == fit_option}
           >
-            {f}
+            {fit_option}
           </option>
         </select>
       </label>
@@ -582,13 +657,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <select name="gravity" class="ip-select" style="margin-top:4px;">
           <option
             :for={
-              g <-
+              gravity_option <-
                 ~w(center auto face north south east west north_east north_west south_east south_west)
             }
-            value={g}
-            selected={to_string(@resize.gravity) == g}
+            value={gravity_option}
+            selected={to_string(@resize.gravity) == gravity_option}
           >
-            {g}
+            {gravity_option}
           </option>
         </select>
       </label>
@@ -635,11 +710,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <span class="ip-text-dim" style="font-size:11px;">Type</span>
         <select name="format" class="ip-select" style="margin-top:4px;">
           <option
-            :for={t <- ~w(auto jpeg png webp avif)}
-            value={t}
-            selected={to_string(@format.type) == t}
+            :for={format_option <- ~w(auto jpeg png webp avif)}
+            value={format_option}
+            selected={to_string(@format.type) == format_option}
           >
-            {t}
+            {format_option}
           </option>
         </select>
       </label>
@@ -662,11 +737,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <span class="ip-text-dim" style="font-size:11px;">Metadata</span>
         <select name="metadata" class="ip-select" style="margin-top:4px;">
           <option
-            :for={m <- ~w(keep none copyright)}
-            value={m}
-            selected={to_string(@format.metadata) == m}
+            :for={metadata_option <- ~w(keep none copyright)}
+            value={metadata_option}
+            selected={to_string(@format.metadata) == metadata_option}
           >
-            {m}
+            {metadata_option}
           </option>
         </select>
       </label>
@@ -819,23 +894,34 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     """
   end
 
-  defp float_label(nil), do: "—"
-  defp float_label(n) when is_number(n), do: :erlang.float_to_binary(n * 1.0, decimals: 2)
+  defp float_label(nil) do
+    "—"
+  end
+
+  defp float_label(number) when is_number(number) do
+    :erlang.float_to_binary(number * 1.0, decimals: 2)
+  end
 
   # The `<input type="color">` element wants a #rrggbb string.
   # Tint can hold either a hex string (from a previous color
   # event) or an [r, g, b] list (when set programmatically).
-  defp tint_hex(%Ops.Tint{color: "#" <> _ = hex}), do: hex
-
-  defp tint_hex(%Ops.Tint{color: [r, g, b]}) do
-    "#" <>
-      ([r, g, b]
-       |> Enum.map_join("", fn n ->
-         n |> Integer.to_string(16) |> String.pad_leading(2, "0")
-       end))
+  defp tint_hex(%Ops.Tint{color: "#" <> _ = hex}) do
+    hex
   end
 
-  defp tint_hex(_), do: "#000000"
+  defp tint_hex(%Ops.Tint{color: [_red, _green, _blue] = rgb}) do
+    "#" <> Enum.map_join(rgb, "", &hex_pair/1)
+  end
+
+  defp tint_hex(_) do
+    "#000000"
+  end
+
+  defp hex_pair(channel) do
+    channel
+    |> Integer.to_string(16)
+    |> String.pad_leading(2, "0")
+  end
 
   # Build a filename for the Download button. Tags the original
   # stem with the provider (so a user comparing all four CDNs
@@ -848,11 +934,25 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     "#{stem}-#{provider}#{ext}"
   end
 
-  defp format_ext(:jpeg), do: ".jpg"
-  defp format_ext(:png), do: ".png"
-  defp format_ext(:webp), do: ".webp"
-  defp format_ext(:avif), do: ".avif"
-  defp format_ext(_), do: nil
+  defp format_ext(:jpeg) do
+    ".jpg"
+  end
+
+  defp format_ext(:png) do
+    ".png"
+  end
+
+  defp format_ext(:webp) do
+    ".webp"
+  end
+
+  defp format_ext(:avif) do
+    ".avif"
+  end
+
+  defp format_ext(_) do
+    nil
+  end
 
   defp render_render_mode_card(assigns) do
     ~H"""
@@ -864,13 +964,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
           type="button"
           phx-click="set_render_mode"
           phx-value-mode="image"
-          class={["ip-button", if(@render_mode == :image, do: "active", else: "")]}
-          style={
-            if(@render_mode == :image,
-              do: "border-color:var(--ip-accent);",
-              else: ""
-            )
-          }
+          class={["ip-button", @render_mode == :image && "active"]}
+          style={@render_mode == :image && "border-color:var(--ip-accent);"}
         >
           &lt;.image&gt;
         </button>
@@ -878,13 +973,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
           type="button"
           phx-click="set_render_mode"
           phx-value-mode="picture"
-          class={["ip-button", if(@render_mode == :picture, do: "active", else: "")]}
-          style={
-            if(@render_mode == :picture,
-              do: "border-color:var(--ip-accent);",
-              else: ""
-            )
-          }
+          class={["ip-button", @render_mode == :picture && "active"]}
+          style={@render_mode == :picture && "border-color:var(--ip-accent);"}
         >
           &lt;.picture&gt;
         </button>
@@ -907,11 +997,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             phx-value-format={Atom.to_string(fmt)}
             class="ip-button"
             style={
-              if(fmt in @picture_formats,
-                do:
-                  "border-color:var(--ip-accent);background:color-mix(in srgb, var(--ip-accent) 10%, var(--ip-surface-2));",
-                else: ""
-              )
+              fmt in @picture_formats &&
+                "border-color:var(--ip-accent);background:color-mix(in srgb, var(--ip-accent) 10%, var(--ip-surface-2));"
             }
           >
             {fmt}
@@ -967,7 +1054,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp snippet_for(component, image_attrs, source_path, provider, extras) do
     host = provider_host(provider)
-    host_line = if host == "", do: "", else: ~s(  host="#{host}"\n)
+
+    host_line =
+      if host == "" do
+        ""
+      else
+        ~s(  host="#{host}"\n)
+      end
 
     attrs_text =
       Enum.map_join(image_attrs ++ extras, "\n", fn {k, v} -> ~s(  #{k}=#{format_attr(v)}) end)
@@ -986,23 +1079,37 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # projector adds `/cdn-cgi/image/...` after the host; the
   # other three projectors add their own per-provider segments
   # after the host.
-  defp provider_host(:cloudflare), do: "/img"
-  defp provider_host(:cloudinary), do: "/cloudinary"
-  defp provider_host(:imgix), do: "/imgix"
-  defp provider_host(:imagekit), do: "/imagekit"
+  defp provider_host(:cloudflare) do
+    "/img"
+  end
+
+  defp provider_host(:cloudinary) do
+    "/cloudinary"
+  end
+
+  defp provider_host(:imgix) do
+    "/imgix"
+  end
+
+  defp provider_host(:imagekit) do
+    "/imagekit"
+  end
+
   # IIIF — the projector default `iiif_prefix` is `/iiif/3` and the
   # router forwards the IIIF provider at `/iiif/3` with
   # `endpoint: ""`, so we leave `host` empty and let the projector
   # add the prefix.
-  defp provider_host(:iiif), do: ""
+  defp provider_host(:iiif) do
+    ""
+  end
 
   defp pipeline_to_image_attrs(pipeline) do
-    resize = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Resize end)
-    adjust = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Adjust end)
-    blur = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Blur end)
-    sharpen = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Sharpen end)
-    vignette = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Vignette end)
-    tint = Enum.find(pipeline.ops, fn o -> o.__struct__ == Ops.Tint end)
+    resize = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Resize end)
+    adjust = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Adjust end)
+    blur = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Blur end)
+    sharpen = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Sharpen end)
+    vignette = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Vignette end)
+    tint = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Tint end)
     output = pipeline.output
 
     []
@@ -1024,32 +1131,60 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     |> attr_if(tint, :tint, &Map.get(&1, :color))
   end
 
-  defp attr_if(acc, nil, _key, _fun), do: acc
+  defp attr_if(acc, nil, _key, _fun) do
+    acc
+  end
 
   defp attr_if(acc, struct, key, fun) do
-    case fun.(struct) do
-      nil -> acc
-      v -> acc ++ [{key, v}]
+    value = fun.(struct)
+
+    if is_nil(value) do
+      acc
+    else
+      acc ++ [{key, value}]
     end
   end
 
-  defp reject_default(value, default) when value == default, do: nil
-  defp reject_default(value, _default), do: value
+  defp reject_default(value, default) when value == default do
+    nil
+  end
 
-  defp format_attr(v) when is_binary(v), do: ~s("#{v}")
-  defp format_attr(v) when is_atom(v), do: "{:#{v}}"
-  defp format_attr(v) when is_integer(v), do: "{#{v}}"
-  defp format_attr(v) when is_float(v), do: "{#{:erlang.float_to_binary(v, decimals: 2)}}"
+  defp reject_default(value, _default) do
+    value
+  end
+
+  defp format_attr(value) when is_binary(value) do
+    ~s("#{value}")
+  end
+
+  defp format_attr(value) when is_atom(value) do
+    "{:#{value}}"
+  end
+
+  defp format_attr(value) when is_integer(value) do
+    "{#{value}}"
+  end
+
+  defp format_attr(value) when is_float(value) do
+    "{#{:erlang.float_to_binary(value, decimals: 2)}}"
+  end
 
   defp format_attr(list) when is_list(list) do
     body = Enum.map_join(list, ", ", &format_atom_or_value/1)
     "{[#{body}]}"
   end
 
-  defp format_attr(v), do: "{#{inspect(v)}}"
+  defp format_attr(value) do
+    "{#{inspect(value)}}"
+  end
 
-  defp format_atom_or_value(v) when is_atom(v), do: ":#{v}"
-  defp format_atom_or_value(v), do: inspect(v)
+  defp format_atom_or_value(value) when is_atom(value) do
+    ":#{value}"
+  end
+
+  defp format_atom_or_value(value) do
+    inspect(value)
+  end
 
   defp render_code_panel(assigns) do
     ~H"""
@@ -1095,7 +1230,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             type="button"
             phx-click="select_cdn"
             phx-value-cdn={id}
-            class={["ip-url-row", if(@selected_cdn == id, do: "active", else: "")]}
+            class={["ip-url-row", @selected_cdn == id && "active"]}
           >
             <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;">
               <span class="ip-section-title">{label}</span>
@@ -1179,12 +1314,31 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     """
   end
 
-  defp error_to_string(:too_large), do: "File is larger than 10 MB"
-  defp error_to_string(:too_many_files), do: "Drop one image at a time"
-  defp error_to_string(:not_accepted), do: "Only JPEG, PNG, GIF, WebP, AVIF"
-  defp error_to_string(other), do: to_string(other)
+  defp error_to_string(:too_large) do
+    "File is larger than 10 MB"
+  end
 
-  defp format_bytes(n) when n < 1024, do: "#{n} B"
-  defp format_bytes(n) when n < 1_048_576, do: "#{Float.round(n / 1024, 1)} KB"
-  defp format_bytes(n), do: "#{Float.round(n / 1_048_576, 1)} MB"
+  defp error_to_string(:too_many_files) do
+    "Drop one image at a time"
+  end
+
+  defp error_to_string(:not_accepted) do
+    "Only JPEG, PNG, GIF, WebP, AVIF"
+  end
+
+  defp error_to_string(other) do
+    to_string(other)
+  end
+
+  defp format_bytes(bytes) when bytes < 1024 do
+    "#{bytes} B"
+  end
+
+  defp format_bytes(bytes) when bytes < 1_048_576 do
+    "#{Float.round(bytes / 1024, 1)} KB"
+  end
+
+  defp format_bytes(bytes) do
+    "#{Float.round(bytes / 1_048_576, 1)} MB"
+  end
 end

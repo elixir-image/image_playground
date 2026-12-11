@@ -42,7 +42,7 @@ defmodule ImagePlaygroundWeb.Router do
   forward "/cloudinary", ImagePlaygroundWeb.DiskCache,
     inner: {ImagePlaygroundWeb.RuntimeImagePlug, provider: {Image.Plug.Provider.Cloudinary, []}}
 
-  # ImageKit URL form is `<host>/<endpoint>/tr:<opts>/<source>`.
+  # ImageKit URL form is `<host>/<endpoint>/tr:<transforms>/<source>`.
   # The provider's parser doesn't auto-detect the endpoint
   # segment (unlike Cloudinary's `<account>`), so we have to
   # tell it explicitly which prefix to strip after the mount.

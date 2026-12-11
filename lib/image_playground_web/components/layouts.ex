@@ -92,8 +92,16 @@ defmodule ImagePlaygroundWeb.Layouts do
         id="client-error"
         kind={:error}
         title="We can't find the internet"
-        phx-disconnected={show(".phx-client-error #client-error") |> JS.remove_attribute("hidden")}
-        phx-connected={hide("#client-error") |> JS.set_attribute({"hidden", ""})}
+        phx-disconnected={
+          ".phx-client-error #client-error"
+          |> show()
+          |> JS.remove_attribute("hidden")
+        }
+        phx-connected={
+          "#client-error"
+          |> hide()
+          |> JS.set_attribute({"hidden", ""})
+        }
         hidden
       >
         Attempting to reconnect
@@ -104,8 +112,16 @@ defmodule ImagePlaygroundWeb.Layouts do
         id="server-error"
         kind={:error}
         title="Something went wrong!"
-        phx-disconnected={show(".phx-server-error #server-error") |> JS.remove_attribute("hidden")}
-        phx-connected={hide("#server-error") |> JS.set_attribute({"hidden", ""})}
+        phx-disconnected={
+          ".phx-server-error #server-error"
+          |> show()
+          |> JS.remove_attribute("hidden")
+        }
+        phx-connected={
+          "#server-error"
+          |> hide()
+          |> JS.set_attribute({"hidden", ""})
+        }
         hidden
       >
         Attempting to reconnect

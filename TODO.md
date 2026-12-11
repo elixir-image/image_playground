@@ -4,8 +4,6 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 
 ## Open
 
-* [ ] **Bring the code to the house style** — keyword-form `def ..., do:` throughout `playground_live.ex`, `opts` in `application.ex`, `rescue` as control flow in `disk_cache.ex`, single-line pipelines.
-
 * [ ] **Update the remaining outdated dependencies** — phoenix 1.8.18, bandit 1.15, req 0.7, nx_image 0.2, tailwind 0.5; phoenix_live_view 1.2 needs the `~> 1.1.0` requirement widened.
 
 * [ ] **Silence the OTP 29 SCTP notice** — the release prints "Failed open sctp dynamic library: libsctp.so.1" at start; add `libsctp1` to both Dockerfiles' runtime packages.
@@ -21,6 +19,8 @@ Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 r
 * [ ] **Block untrusted libvips loaders in local development** — the Docker images and fly.io set `VIPS_BLOCK_UNTRUSTED`; `mix phx.server` does not. Calling `Vix.Vips.block_untrusted_set(true)` in `ImagePlayground.Application.start/2` would cover every environment.
 
 ## Done
+
+* [x] **House style** — block-form `def`s and `if`s, `options`, multi-line pipelines, full variable names, no `rescue` in `DiskCache`, list emptiness by shape. 2026-12-11.
 
 * [x] **Upload storage errors** — `Uploads.store/2`, `store_path/2` and `cleanup/1` return `{:error, %File.Error{}}`; writes are atomic, and the LiveView shows a failed store. 2026-12-11.
 

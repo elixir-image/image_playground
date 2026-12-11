@@ -62,7 +62,7 @@ defmodule ImagePlayground.UploadsTest do
       assert {:error, %File.Error{action: "write upload to", reason: :eacces}} =
                Uploads.store("bytes", "photo.jpg")
 
-      assert File.ls!(upload_dir) == []
+      assert Enum.empty?(File.ls!(upload_dir))
     end
   end
 
