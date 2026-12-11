@@ -1239,6 +1239,15 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             <p style="margin:4px 0 0 0;padding-right:60px;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;">
               {url}
             </p>
+            <%!-- The ops `Image.Components.URL.iiif/2` documents as dropped. --%>
+            <p
+              :if={id == :iiif}
+              id="iiif-dropped-note"
+              class="ip-text-faint"
+              style="margin:6px 0 0 0;font-size:10px;"
+            >
+              IIIF's URL grammar has no cover crop, gravity, face zoom, numeric quality or effects (blur, sharpen, vignette, tint, background, colour adjustments other than grayscale), so this URL leaves them out.
+            </p>
           </button>
           <button
             type="button"
