@@ -13,12 +13,12 @@
 #      have been pushed to GitHub before deploying — the build only
 #      sees what's on `origin/main`.
 #
-#   2. **Lean libvips formats.** Drops Poppler (PDF), CFITSIO
-#      (FITS), MatIO (Matlab), OpenSlide (medical pathology).
-#      Keeps everything the playground actually emits — JPEG,
-#      PNG, GIF, WebP, AVIF, plus libpango/librsvg2 for text /
-#      SVG ops. Approximate image size: 600 MB vs 745 MB for
-#      the full Dockerfile.
+#   2. **No libvips build or system libvips.** `vix` downloads its
+#      precompiled NIF and a self-contained precompiled libvips
+#      (`VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS`), which
+#      ships inside the release. It reads and writes every format
+#      the playground accepts and emits — JPEG, PNG, GIF, WebP,
+#      AVIF — but not PDF, FITS, Matlab or OpenSlide.
 #
 # Build (from this directory):
 #     docker build -f Dockerfile.fly -t image_playground:fly .
@@ -31,23 +31,14 @@ FROM hexpm/elixir:1.20.5-erlang-29.2-debian-bookworm-20261123-slim AS builder
 ENV MIX_ENV=prod \
     LANG=C.UTF-8 \
     DEBIAN_FRONTEND=noninteractive \
-    VIPS_VERSION=8.16.0 \
+    VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS \
     MAKEFLAGS=-j1
 
-# Build deps for: libvips (with libheif/libaom for AVIF), Ortex's
-# Rust NIF (rustup is installed below), Phoenix asset deploy.
-# Notably absent vs the full Dockerfile: libpoppler-glib-dev,
-# libcfitsio-dev, libmatio-dev, libopenslide-dev. The playground
-# never produces output in those formats; libvips compiles
-# without them.
+# Build deps for: Ortex's Rust NIF (rustup is installed below),
+# Phoenix asset deploy. libvips needs none: `vix` downloads it
+# precompiled.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential pkg-config curl ca-certificates git unzip cmake \
-      meson ninja-build python3 \
-      libglib2.0-dev libexpat1-dev libjpeg-dev libpng-dev libwebp-dev \
-      libtiff-dev libgif-dev libexif-dev liblcms2-dev libfftw3-dev \
-      libgsf-1-dev liborc-0.4-dev libimagequant-dev \
-      libheif-dev libaom-dev libde265-dev libx265-dev \
-      librsvg2-dev libpango1.0-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust toolchain — required by Ortex's Rustler NIF (which embeds
@@ -58,19 +49,6 @@ ENV PATH=/root/.cargo/bin:$PATH \
 
 RUN curl -fsSL https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal \
     && rustc --version && cargo --version
-
-# Build libvips from source so AVIF write works on bookworm
-# (the bookworm package ships an older libvips with patchy
-# HEIF/AVIF detection). Identical to the full Dockerfile.
-RUN curl -fsSL https://github.com/libvips/libvips/releases/download/v${VIPS_VERSION}/vips-${VIPS_VERSION}.tar.xz \
-      | tar -xJf - -C /tmp \
-    && cd /tmp/vips-${VIPS_VERSION} \
-    && meson setup build --prefix=/usr --buildtype=release -Ddeprecated=false \
-    && cd build \
-    && ninja -j"$(nproc)" \
-    && ninja install \
-    && ldconfig \
-    && rm -rf /tmp/vips-${VIPS_VERSION}
 
 WORKDIR /app
 
@@ -109,23 +87,12 @@ ENV LANG=C.UTF-8 \
     UPLOAD_DIR=/data/uploads \
     IMAGE_VISION_CACHE_DIR=/data/models
 
-# Runtime libs only. Same exclusions as the builder stage.
+# Runtime libs for the BEAM and the NIFs. libvips and its codecs
+# ship inside the release, in `vix`'s precompiled libvips.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libstdc++6 libtinfo6 libgcc-s1 zlib1g libssl3 libncurses6 \
-      libglib2.0-0 libexpat1 libjpeg62-turbo libpng16-16 libwebp7 \
-      libtiff6 libgif7 libexif12 liblcms2-2 libfftw3-double3 \
-      libgsf-1-114 liborc-0.4-0 libimagequant0 \
-      libheif1 libaom3 libde265-0 libx265-199 \
-      librsvg2-2 libpango-1.0-0 \
       ca-certificates curl tini \
     && rm -rf /var/lib/apt/lists/*
-
-# Bring in libvips compiled in the builder stage.
-COPY --from=builder /usr/lib/libvips* /usr/lib/
-COPY --from=builder /usr/lib/pkgconfig/vips* /usr/lib/pkgconfig/
-COPY --from=builder /usr/include/vips /usr/include/vips
-COPY --from=builder /usr/bin/vips* /usr/bin/
-RUN ldconfig
 
 # The release.
 WORKDIR /app

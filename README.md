@@ -40,13 +40,13 @@ open http://localhost:4000
 
 ## Self-hosted Docker
 
-The `Dockerfile` is a multi-stage build that compiles libvips from source against `libheif` + `libaom` (so AVIF encode works on Debian bookworm), installs the Rust toolchain so Ortex's NIF can build, fetches and compiles all Hex deps including `image_vision`'s ML stack (Ortex / Nx / EXLA / Bumblebee), produces a Mix release, and copies the release plus the runtime libvips into a `debian:bookworm-slim` final image.
+The `Dockerfile` is a multi-stage build that installs the Rust toolchain so Ortex's NIF can build, fetches and compiles all Hex deps including `image_vision`'s ML stack (Ortex / Nx / EXLA / Bumblebee), produces a Mix release, and copies it into a `debian:bookworm-slim` final image. libvips is not built or installed: `vix` downloads its precompiled NIF and a self-contained precompiled libvips, which ship inside the release and cover every format the playground accepts and emits (JPEG, PNG, GIF, WebP, AVIF).
 
-The image is approximately **745 MB**. Cold-cache builds take 15-25 minutes (libvips compile is the long pole); cached rebuilds finish in under a minute.
+Cold-cache builds take a few minutes (the Ortex NIF build is the long pole); cached rebuilds finish in under a minute.
 
 ### Prerequisites
 
-* **Docker Desktop ≥ 27**, with **at least 6 GB of memory allocated** (Settings → Resources → Memory). 8 GB is comfortable. Older versions or smaller allocations OOM-kill the daemon during the libvips link or the Ortex NIF build.
+* **Docker Desktop ≥ 27**, with **at least 6 GB of memory allocated** (Settings → Resources → Memory). 8 GB is comfortable. Older versions or smaller allocations OOM-kill the daemon during the Ortex NIF build.
 
 * The build context is the parent directory containing all five sibling libraries (`image`, `image_plug`, `image_vision`, `image_components`, `image_playground`) plus `color`. The path overrides in `mix.exs` resolve against `__DIR__/..`, so the in-container layout has to mirror the host. A `.dockerignore` at the build-context root is shipped to keep the context to the source files only.
 
@@ -88,7 +88,7 @@ The first request that needs face detection downloads the YuNet ONNX model into 
 
 ## Deploy to fly.io
 
-A second Dockerfile (`Dockerfile.fly`) plus a `fly.toml` ship a slimmer variant — same playground, smaller image, configured for fly.io's machines runtime. The slim image drops the libvips formats the playground never emits (PDF, FITS, MatLab, OpenSlide), trimming ~150 MB. It also pulls the four `image-org` libs from Hex rather than from sibling checkouts, so the build context is just the `image_playground/` directory itself — no parent-dir wrangling.
+A second Dockerfile (`Dockerfile.fly`) plus a `fly.toml` ship a variant configured for fly.io's machines runtime — the same playground and the same runtime image. It pulls the four `image-org` libs from Hex rather than from sibling checkouts, so the build context is just the `image_playground/` directory itself — no parent-dir wrangling.
 
 The slim variant assumes [`image`](https://hex.pm/packages/image), [`image_plug`](https://hex.pm/packages/image_plug), [`image_vision`](https://hex.pm/packages/image_vision), and [`image_components`](https://hex.pm/packages/image_components) are all published to Hex. Until they are, deploy via the full Dockerfile from a parent-dir build context as described in the previous section.
 
@@ -106,10 +106,9 @@ fly secrets set SECRET_KEY_BASE="$(openssl rand -base64 64)"
 # 3 GB volume holding /data (uploads + model cache).
 fly volumes create image_playground_data --size 3 --region iad
 
-# First deploy — pulls deps from Hex, compiles libvips + Rust + the
-# release. Cold build takes ~15-25 min (the libvips compile is the
-# long pole); subsequent deploys finish in 1-2 min thanks to layer
-# caching.
+# First deploy — pulls deps from Hex, compiles the Rust NIF and the
+# release. A cold build takes a few minutes; subsequent deploys
+# finish in 1-2 min thanks to layer caching.
 fly deploy
 ```
 
@@ -153,8 +152,8 @@ assets/
   js/app.js                 # CopyToClipboard hook + LiveSocket boot
 config/
   *.exs                     # standard Phoenix config; runtime.exs honours UPLOAD_DIR + IMAGE_VISION_CACHE_DIR
-Dockerfile                  # full local build: every libvips format, sibling-checkout deps, kitchen-sink
-Dockerfile.fly              # slim deploy build: lean libvips formats, hex deps, ~150 MB smaller
+Dockerfile                  # local build from sibling checkouts (parent-dir build context)
+Dockerfile.fly              # deploy build: hex deps, build context is this directory
 fly.toml                    # fly.io machines config: shared-cpu-2x, auto-stop, 3 GB volume
 .dockerignore
 ```
