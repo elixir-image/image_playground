@@ -34,7 +34,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   alias Image.Components.URL
   alias Image.Plug.Pipeline
-  alias Image.Plug.Pipeline.Ops
+  alias Image.Plug.Pipeline.Operations
   alias ImagePlayground.Uploads
 
   require Logger
@@ -123,7 +123,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   #
   # Each rendered control posts a `phx-change="update_control"`
   # event with `name=<field>` and `value=<new>`. We dispatch on
-  # the field name and mutate the corresponding op or output
+  # the field name and mutate the corresponding operation or output
   # field on the pipeline. Unknown fields are ignored so the
   # form can carry hidden inputs (CSRF, etc.) without blowing
   # up.
@@ -180,11 +180,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp apply_field(pipeline, "blur", value) do
-    put_op(pipeline, %Ops.Blur{sigma: parse_float(value) || 0.0})
+    put_operation(pipeline, %Operations.Blur{sigma: parse_float(value) || 0.0})
   end
 
   defp apply_field(pipeline, "sharpen", value) do
-    put_op(pipeline, %Ops.Sharpen{sigma: parse_float(value) || 0.0})
+    put_operation(pipeline, %Operations.Sharpen{sigma: parse_float(value) || 0.0})
   end
 
   defp apply_field(pipeline, "brightness", value) do
@@ -204,7 +204,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp apply_field(pipeline, "vignette", value) do
-    put_op(pipeline, %Ops.Vignette{strength: parse_float(value) || 0.0})
+    put_operation(pipeline, %Operations.Vignette{strength: parse_float(value) || 0.0})
   end
 
   defp apply_field(pipeline, "tint", value) do
@@ -220,22 +220,22 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   # Tint takes a hex colour like `#aabbcc` from a `<input type="color">`.
-  # Drop the op when the picker is in the unset state.
+  # Drop the operation when the picker is in the unset state.
   defp put_tint(pipeline, "#000000") do
-    drop_op(pipeline, Ops.Tint)
+    drop_operation(pipeline, Operations.Tint)
   end
 
   defp put_tint(pipeline, "") do
-    drop_op(pipeline, Ops.Tint)
+    drop_operation(pipeline, Operations.Tint)
   end
 
   defp put_tint(pipeline, nil) do
-    drop_op(pipeline, Ops.Tint)
+    drop_operation(pipeline, Operations.Tint)
   end
 
   defp put_tint(pipeline, "#" <> _ = hex) do
     case hex_to_rgb(hex) do
-      {:ok, rgb} -> put_op(pipeline, %Ops.Tint{color: rgb})
+      {:ok, rgb} -> put_operation(pipeline, %Operations.Tint{color: rgb})
       :error -> pipeline
     end
   end
@@ -246,13 +246,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   # The pad colour takes a hex colour like `#aabbcc` from a
   # `<input type="color">`. White is every provider's default padding,
-  # so white (or an empty value) drops the op.
+  # so white (or an empty value) drops the operation.
   defp put_background(pipeline, "") do
-    drop_op(pipeline, Ops.Background)
+    drop_operation(pipeline, Operations.Background)
   end
 
   defp put_background(pipeline, nil) do
-    drop_op(pipeline, Ops.Background)
+    drop_operation(pipeline, Operations.Background)
   end
 
   defp put_background(pipeline, "#" <> _ = hex) do
@@ -267,16 +267,16 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp put_background_color(pipeline, "#ffffff") do
-    drop_op(pipeline, Ops.Background)
+    drop_operation(pipeline, Operations.Background)
   end
 
   defp put_background_color(pipeline, hex) do
-    put_op(pipeline, %Ops.Background{color: hex})
+    put_operation(pipeline, %Operations.Background{color: hex})
   end
 
-  defp drop_op(pipeline, module) do
-    {_old, others} = pop_op(pipeline.ops, module)
-    %{pipeline | ops: others}
+  defp drop_operation(pipeline, module) do
+    {_old, others} = pop_operation(pipeline.operations, module)
+    %{pipeline | operations: others}
   end
 
   # A colour picker sends `#rrggbb`. Anything else, including signed
@@ -368,30 +368,32 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # ---- IR mutators ------------------------------------------------
 
   defp put_resize(pipeline, field, value) do
-    {resize, others} = pop_op(pipeline.ops, Ops.Resize)
-    resize = Map.put(resize || %Ops.Resize{}, field, value)
-    %{pipeline | ops: [resize | others]}
+    {resize, others} = pop_operation(pipeline.operations, Operations.Resize)
+    resize = Map.put(resize || %Operations.Resize{}, field, value)
+    %{pipeline | operations: [resize | others]}
   end
 
   defp put_adjust(pipeline, field, value) do
-    {adjust, others} = pop_op(pipeline.ops, Ops.Adjust)
-    adjust = Map.put(adjust || %Ops.Adjust{}, field, value)
-    %{pipeline | ops: [adjust | others]}
+    {adjust, others} = pop_operation(pipeline.operations, Operations.Adjust)
+    adjust = Map.put(adjust || %Operations.Adjust{}, field, value)
+    %{pipeline | operations: [adjust | others]}
   end
 
   defp put_format(pipeline, field, value) do
-    output = Map.put(pipeline.output || %Ops.Format{}, field, value)
+    output = Map.put(pipeline.output || %Operations.Format{}, field, value)
     %{pipeline | output: output}
   end
 
-  # Insert / replace a single-instance op (Blur, Sharpen, etc.).
-  defp put_op(pipeline, %module{} = op) do
-    {_old, others} = pop_op(pipeline.ops, module)
-    %{pipeline | ops: [op | others]}
+  # Insert / replace a single-instance operation (Blur, Sharpen, etc.).
+  defp put_operation(pipeline, %module{} = operation) do
+    {_old, others} = pop_operation(pipeline.operations, module)
+    %{pipeline | operations: [operation | others]}
   end
 
-  defp pop_op(ops, module) do
-    {match, rest} = Enum.split_with(ops, fn op -> op.__struct__ == module end)
+  defp pop_operation(operations, module) do
+    {match, rest} =
+      Enum.split_with(operations, fn operation -> operation.__struct__ == module end)
+
     {List.first(match), rest}
   end
 
@@ -437,8 +439,8 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   defp fresh_pipeline do
     %Pipeline{
-      ops: [%Ops.Resize{width: 600, fit: :contain}],
-      output: %Ops.Format{type: :auto, quality: 80}
+      operations: [%Operations.Resize{width: 600, fit: :contain}],
+      output: %Operations.Format{type: :auto, quality: 80}
     }
   end
 
@@ -606,19 +608,23 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # ---- pipeline value readers (for control defaults) -------------
 
   defp current_resize(pipeline) do
-    Enum.find(pipeline.ops, %Ops.Resize{}, fn op -> op.__struct__ == Ops.Resize end)
+    Enum.find(pipeline.operations, %Operations.Resize{}, fn operation ->
+      operation.__struct__ == Operations.Resize
+    end)
   end
 
   defp current_adjust(pipeline) do
-    Enum.find(pipeline.ops, %Ops.Adjust{}, fn op -> op.__struct__ == Ops.Adjust end)
+    Enum.find(pipeline.operations, %Operations.Adjust{}, fn operation ->
+      operation.__struct__ == Operations.Adjust
+    end)
   end
 
-  defp current_op(pipeline, module, default) do
-    Enum.find(pipeline.ops, default, fn op -> op.__struct__ == module end)
+  defp current_operation(pipeline, module, default) do
+    Enum.find(pipeline.operations, default, fn operation -> operation.__struct__ == module end)
   end
 
   defp current_format(%Pipeline{output: nil}) do
-    %Ops.Format{type: :auto, quality: 80}
+    %Operations.Format{type: :auto, quality: 80}
   end
 
   defp current_format(%Pipeline{output: f}) do
@@ -631,16 +637,29 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       |> assign(:resize, current_resize(assigns.pipeline))
       |> assign(:adjust, current_adjust(assigns.pipeline))
       |> assign(:format, current_format(assigns.pipeline))
-      |> assign(:blur, current_op(assigns.pipeline, Ops.Blur, %Ops.Blur{sigma: 0.0}))
-      |> assign(:sharpen, current_op(assigns.pipeline, Ops.Sharpen, %Ops.Sharpen{sigma: 0.0}))
+      |> assign(
+        :blur,
+        current_operation(assigns.pipeline, Operations.Blur, %Operations.Blur{sigma: 0.0})
+      )
+      |> assign(
+        :sharpen,
+        current_operation(assigns.pipeline, Operations.Sharpen, %Operations.Sharpen{sigma: 0.0})
+      )
       |> assign(
         :vignette,
-        current_op(assigns.pipeline, Ops.Vignette, %Ops.Vignette{strength: 0.0})
+        current_operation(assigns.pipeline, Operations.Vignette, %Operations.Vignette{
+          strength: 0.0
+        })
       )
-      |> assign(:tint, current_op(assigns.pipeline, Ops.Tint, %Ops.Tint{color: "#000000"}))
+      |> assign(
+        :tint,
+        current_operation(assigns.pipeline, Operations.Tint, %Operations.Tint{color: "#000000"})
+      )
       |> assign(
         :background,
-        current_op(assigns.pipeline, Ops.Background, %Ops.Background{color: "#ffffff"})
+        current_operation(assigns.pipeline, Operations.Background, %Operations.Background{
+          color: "#ffffff"
+        })
       )
 
     ~H"""
@@ -956,11 +975,11 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # The `<input type="color">` element wants a #rrggbb string.
   # Tint can hold either a hex string (from a previous color
   # event) or an [r, g, b] list (when set programmatically).
-  defp tint_hex(%Ops.Tint{color: "#" <> _ = hex}) do
+  defp tint_hex(%Operations.Tint{color: "#" <> _ = hex}) do
     hex
   end
 
-  defp tint_hex(%Ops.Tint{color: [_red, _green, _blue] = rgb}) do
+  defp tint_hex(%Operations.Tint{color: [_red, _green, _blue] = rgb}) do
     "#" <> Enum.map_join(rgb, "", &hex_pair/1)
   end
 
@@ -1155,13 +1174,33 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp pipeline_to_image_attrs(pipeline) do
-    resize = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Resize end)
-    adjust = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Adjust end)
-    blur = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Blur end)
-    sharpen = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Sharpen end)
-    vignette = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Vignette end)
-    tint = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Tint end)
-    background = Enum.find(pipeline.ops, fn op -> op.__struct__ == Ops.Background end)
+    resize =
+      Enum.find(pipeline.operations, fn operation -> operation.__struct__ == Operations.Resize end)
+
+    adjust =
+      Enum.find(pipeline.operations, fn operation -> operation.__struct__ == Operations.Adjust end)
+
+    blur =
+      Enum.find(pipeline.operations, fn operation -> operation.__struct__ == Operations.Blur end)
+
+    sharpen =
+      Enum.find(pipeline.operations, fn operation ->
+        operation.__struct__ == Operations.Sharpen
+      end)
+
+    vignette =
+      Enum.find(pipeline.operations, fn operation ->
+        operation.__struct__ == Operations.Vignette
+      end)
+
+    tint =
+      Enum.find(pipeline.operations, fn operation -> operation.__struct__ == Operations.Tint end)
+
+    background =
+      Enum.find(pipeline.operations, fn operation ->
+        operation.__struct__ == Operations.Background
+      end)
+
     output = pipeline.output
 
     []
@@ -1292,7 +1331,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             <p style="margin:4px 0 0 0;padding-right:60px;font-size:11px;font-family:ui-monospace,monospace;word-break:break-all;">
               {url}
             </p>
-            <%!-- The ops `Image.Components.URL.iiif/2` documents as dropped. --%>
+            <%!-- The operations `Image.Components.URL.iiif/2` documents as dropped. --%>
             <p
               :if={id == :iiif}
               id="iiif-dropped-note"

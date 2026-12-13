@@ -6,7 +6,7 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
 
   alias Image.Components.URL
   alias Image.Plug.Pipeline
-  alias Image.Plug.Pipeline.Ops
+  alias Image.Plug.Pipeline.Operations
   alias ImagePlayground.Uploads
 
   @providers [
@@ -23,8 +23,8 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
     {:ok, stored} = Uploads.store(bytes, "runtime_image_plug_test.jpg")
 
     pipeline = %Pipeline{
-      ops: [%Ops.Resize{width: 200, fit: :contain}],
-      output: %Ops.Format{type: :webp, quality: 80}
+      operations: [%Operations.Resize{width: 200, fit: :contain}],
+      output: %Operations.Format{type: :webp, quality: 80}
     }
 
     %{source_path: "/" <> stored.filename, pipeline: pipeline}
@@ -75,7 +75,7 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
   test "a repeat request is served from the derivative cache",
        %{pipeline: %Pipeline{} = pipeline} = context do
     # A pipeline no other test renders, so the first request misses.
-    pipeline = %{pipeline | ops: [%Ops.Resize{width: 120, fit: :contain}]}
+    pipeline = %{pipeline | operations: [%Operations.Resize{width: 120, fit: :contain}]}
     url = URL.cloudflare(pipeline, source_path: context.source_path, host: "/img")
 
     first = get(build_conn(), url)
