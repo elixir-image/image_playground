@@ -116,18 +116,18 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
 
   @padding_providers @providers -- ["iiif"]
 
-  # A `pad` box larger than the 800×600 source. image_components' `:pad`
-  # enlarges the image to fit the box, 1000×750 with bars above and
-  # below; Cloudflare has no pad that enlarges, so its `fit=pad` keeps
-  # the image at 800×600 with bars on all four sides. Each point is
-  # `{x, y, padded?}`: at the left, right, top and bottom edge, then
-  # the middle.
-  @large_pad_points %{
-    enlarged: [{50, 500, false}, {950, 500, false}, {500, 100, true}, {500, 900, true}],
-    unscaled: [{50, 500, true}, {950, 500, true}, {500, 100, true}, {500, 900, true}]
-  }
-
-  @large_pad_shapes %{"cloudflare" => :unscaled}
+  # A `pad` box larger than the 800×600 source. Every provider enlarges
+  # the image to fit the box, 1000×750 with bars above and below; on
+  # Cloudflare that is what the live CDN does, though it documents that
+  # `fit=pad` does not enlarge. Each point is `{x, y, padded?}`: the
+  # middle, then the left, right, top and bottom edge.
+  @large_pad_points [
+    {500, 500, false},
+    {50, 500, false},
+    {950, 500, false},
+    {500, 100, true},
+    {500, 900, true}
+  ]
 
   @invalid_tints ["#zzzzzz", "#-1-2-3", "#+1+2+3", "#12", "#aabbccdd", "#ffffé"]
 
@@ -261,7 +261,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
     assert mismatches == [], Enum.join(mismatches, "\n")
   end
 
-  test "a pad larger than the source enlarges the image unless the provider cannot", %{
+  test "a pad larger than the source enlarges the image", %{
     conn: conn
   } do
     {:ok, source} = Image.new(800, 600, color: [0, 0, 255])
@@ -276,14 +276,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
 
     mismatches =
       for provider <- @padding_providers,
-          shape = Map.get(@large_pad_shapes, provider, :enlarged),
           image = rendered_image(view, provider),
-          {x, y, padded?} <- [{500, 500, false} | Map.fetch!(@large_pad_points, shape)],
+          {x, y, padded?} <- @large_pad_points,
           expected = if(padded?, do: [255, 0, 0], else: [0, 0, 255]),
           pixel = opaque_pixel(image, x, y),
           not (Image.width(image) == 1000 and Image.height(image) == 1000 and
                  near?(pixel, expected)) do
-        "#{provider} #{shape} pad at (#{x}, #{y}): got #{inspect(pixel)} in " <>
+        "#{provider} pad at (#{x}, #{y}): got #{inspect(pixel)} in " <>
           "#{Image.width(image)}x#{Image.height(image)}, expected #{inspect(expected)}"
       end
 

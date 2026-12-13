@@ -38,7 +38,12 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
           host: unquote(host)
         )
 
-      conn = get(conn, url)
+      # Cloudflare serves WebP only to a request that accepts it, as a
+      # browser's image request does.
+      conn =
+        conn
+        |> put_req_header("accept", "image/webp,image/*")
+        |> get(url)
 
       assert conn.status == 200, "GET #{url} returned #{conn.status}: #{inspect(conn.resp_body)}"
       assert ["image/webp" <> _] = get_resp_header(conn, "content-type")
