@@ -79,11 +79,24 @@ defmodule ImagePlaygroundWeb.RuntimeImagePlugTest do
     url = URL.cloudflare(pipeline, source_path: context.source_path, host: "/img")
 
     first = get(build_conn(), url)
-    repeat = get(build_conn(), url)
-
     assert get_resp_header(first, "x-image-plug-cache") == ["miss"]
+
+    repeat = repeat_until_cached(url)
     assert get_resp_header(repeat, "x-image-plug-cache") == ["hit"]
     assert repeat.status == 200
     assert repeat.resp_body == first.resp_body
+  end
+
+  # image_plug stores a render after it has sent the response, so a
+  # repeat that follows at once can arrive before the entry is written.
+  defp repeat_until_cached(url, attempts \\ 50) do
+    conn = get(build_conn(), url)
+
+    if get_resp_header(conn, "x-image-plug-cache") == ["hit"] or attempts == 1 do
+      conn
+    else
+      Process.sleep(20)
+      repeat_until_cached(url, attempts - 1)
+    end
   end
 end
