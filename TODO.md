@@ -2,15 +2,13 @@
 
 Work on the playground: the move to Image 1.0, then the cleanup the 2026-12-11 review found. The review is in the session notes, not in this repository; the items below carry what matters.
 
-## In progress
-
-* [ ] **Land the release-review work on hex requirements** — against path dependencies (2026-12-11), `DiskCache` is replaced by `Image.Plug.DerivativeCache.File` on `/data/derivatives` (2 GB cap), the four corner gravities are back in the render test, new tests check that each gravity crops where it says, each fit gives the expected size and each pad fills with the new pad-colour control's colour, and the error placeholder test asserts the full 400×300 image. Commit it once `image` 1.1, image_plug 0.4.1, image_components 0.3.1 and image_vision 0.6 are on hex and `mix.exs` names them (the path block's comment lists the requirements).
-
 ## Blocked
 
 * [ ] **`lazy_html` 0.1.16** — 0.1.14 and later need `fine ~> 0.2`, which EXLA 0.13 cannot build with. Blocked on an ortex release that allows Nx 1.0, and so EXLA 1.1.
 
 ## Done
+
+* [x] **Release-review work on hex requirements** — `image` 1.1, image_plug 0.5, image_components 0.5 and image_vision 0.6 from hex; the suite, credo and the Docker build pass on them. 2026-12-14.
 
 * [x] **`DiskCache` stops caching errors** — responses with `x-image-plug-error` or `cache-control: no-store`/`private` are not stored, and entries live under `v2/` so earlier, possibly poisoned ones are never read. 2026-12-11.
 

@@ -61,17 +61,11 @@ defmodule ImagePlayground.MixProject do
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
 
       # The image org, from Hex. `image_vision` brings Nx, EXLA and
-      # Req, and caps `fine` below 0.2 until an EXLA 0.13 release
-      # builds with it.
-      {:image, "~> 1.0"},
-      {:image_plug, "~> 0.4"},
-      {:image_components, "~> 0.3"},
-      # Temporary ceiling. image_vision 0.6 changes
-      # `Image.FaceDetection.detect/1` to return `{:ok, faces}`, which
-      # image_plug 0.4.0's face-aware crop does not handle, so face
-      # gravity would break. Widen to `~> 0.6` once an image_plug
-      # release handles it.
-      {:image_vision, "~> 0.5.0"},
+      # Req.
+      {:image, "~> 1.1"},
+      {:image_plug, "~> 0.5"},
+      {:image_components, "~> 0.5"},
+      {:image_vision, "~> 0.6"},
 
       # Enables `image_vision`'s ONNX models: face detection behind
       # `gravity = face`.
