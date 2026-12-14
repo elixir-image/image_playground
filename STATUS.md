@@ -1,7 +1,5 @@
 # Status
 
-**Status:** application, 2026-12-11
+**Status:** application, 2026-12-14
 
-**Blocked on:** image_plug 0.4.1
-
-`image_playground` is a Phoenix LiveView app that exercises `image`, `image_plug`, `image_components` and `image_vision` end to end, deployed to fly.io. It is never published to hex. Replacing `ImagePlaygroundWeb.DiskCache` with image_plug's derivative cache waits on image_plug 0.4.1, whose ETag includes the rendering libraries' versions. `TODO.md` tracks the work.
+`image_playground` is a Phoenix LiveView app that exercises `image`, `image_plug`, `image_components` and `image_vision` end to end, deployed to fly.io. It is never published to hex. It runs on the published image 1.2, image_plug 0.5, image_components 0.5 and image_vision 0.6, and caches renders with image_plug's derivative cache. `TODO.md` tracks the work.
