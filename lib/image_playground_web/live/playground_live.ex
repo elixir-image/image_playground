@@ -41,12 +41,20 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   @max_upload_bytes 10_000_000
   @accept ~w(.jpg .jpeg .png .gif .webp .avif)
+  @output_formats ~w(auto jpeg png webp avif jxl)a
+  @picture_formats ~w(avif webp jxl jpeg png)a
+
+  # The CDNs whose URL grammar names JPEG XL (Cloudinary `f_jxl`, imgix
+  # `fm=jxl`). The others leave the format out, and IIIF writes `jpg`.
+  @jxl_providers [:cloudinary, :imgix]
 
   defguardp is_hex_digit(character)
             when character in ?0..?9 or character in ?a..?f or character in ?A..?F
 
   @impl true
   def mount(_params, _session, socket) do
+    jxl_decodes? = Image.decodes?(:jxl)
+
     {:ok,
      socket
      |> assign(:state, :idle)
@@ -59,8 +67,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
      # plus a fallback `<img>`.
      |> assign(:render_mode, :image)
      |> assign(:picture_formats, [:avif, :webp])
+     # Whether this server's libvips writes JPEG XL. Where it does not,
+     # image_plug serves an explicit `jxl` request as WebP.
+     |> assign(:jxl_encodes?, Image.encodes?(:jxl))
+     # Uploads accept JPEG XL only where libvips can decode it.
+     |> assign(:jxl_decodes?, jxl_decodes?)
      |> allow_upload(:source_image,
-       accept: @accept,
+       accept: accepted_extensions(jxl_decodes?),
        max_entries: 1,
        max_file_size: @max_upload_bytes,
        auto_upload: true,
@@ -101,7 +114,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
 
   @impl true
   def handle_event("toggle_picture_format", %{"format" => fmt}, socket) do
-    atom = parse_atom(fmt, ~w(avif webp jpeg png)a)
+    atom = parse_atom(fmt, @picture_formats)
 
     new_formats =
       cond do
@@ -168,7 +181,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   end
 
   defp apply_field(pipeline, "format", value) do
-    put_format(pipeline, :type, parse_atom(value, ~w(auto jpeg png webp avif)a) || :auto)
+    put_format(pipeline, :type, parse_atom(value, @output_formats) || :auto)
   end
 
   defp apply_field(pipeline, "quality", value) do
@@ -519,7 +532,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <% else %>
           <div style="font-size:28px;font-weight:600;margin-bottom:12px;">Drop an image here</div>
           <div class="ip-text-dim" style="font-size:13px;margin-bottom:24px;">
-            or click to choose a file — JPEG, PNG, GIF, WebP, AVIF up to 10 MB
+            or click to choose a file — {accepted_formats_text(@jxl_decodes?)} up to 10 MB
           </div>
           <div style="display:inline-block;padding:8px 20px;border-radius:8px;background:var(--ip-accent);color:#0b0d10;font-weight:600;font-size:13px;">
             Choose file
@@ -532,7 +545,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         :for={err <- upload_errors(@uploads.source_image)}
         style="color:#ef4444;font-size:13px;margin-top:16px;"
       >
-        {error_to_string(err)}
+        {error_to_string(err, @jxl_decodes?)}
       </div>
 
       <div :if={@store_error} style="color:#ef4444;font-size:13px;margin-top:16px;">
@@ -637,6 +650,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
       |> assign(:resize, current_resize(assigns.pipeline))
       |> assign(:adjust, current_adjust(assigns.pipeline))
       |> assign(:format, current_format(assigns.pipeline))
+      |> assign(:output_formats, @output_formats)
       |> assign(
         :blur,
         current_operation(assigns.pipeline, Operations.Blur, %Operations.Blur{sigma: 0.0})
@@ -780,14 +794,23 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <span class="ip-text-dim" style="font-size:11px;">Type</span>
         <select name="format" class="ip-select" style="margin-top:4px;">
           <option
-            :for={format_option <- ~w(auto jpeg png webp avif)}
+            :for={format_option <- @output_formats}
             value={format_option}
-            selected={to_string(@format.type) == format_option}
+            selected={@format.type == format_option}
           >
-            {format_option}
+            {format_option_label(format_option, @jxl_encodes?)}
           </option>
         </select>
       </label>
+
+      <p
+        :if={@format.type == :jxl}
+        id="jxl-format-note"
+        class="ip-text-faint"
+        style="margin:0;font-size:11px;"
+      >
+        {jxl_format_note(@jxl_encodes?)}
+      </p>
 
       <label style="display:block;">
         <span class="ip-text-dim" style="font-size:11px;">Quality ({@format.quality || 80})</span>
@@ -998,10 +1021,36 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
   # ends up with `cat-cloudflare.webp`, `cat-imgix.webp`, …) and
   # uses the requested format extension when set, otherwise the
   # original.
-  defp download_filename(provider, source_filename, image_attrs) do
+  defp download_filename(provider, source_filename, image_attrs, jxl_encodes?) do
     stem = Path.rootname(source_filename)
-    ext = format_ext(image_attrs[:format]) || Path.extname(source_filename)
+
+    ext =
+      format_ext(image_attrs[:format], provider, jxl_encodes?) || Path.extname(source_filename)
+
     "#{stem}-#{provider}#{ext}"
+  end
+
+  # JPEG XL is written only by the CDNs whose URL names it, and only
+  # where this libvips has libjxl; image_plug serves WebP otherwise.
+  # IIIF writes `jpg`, and the other CDNs leave the format out.
+  defp format_ext(:jxl, provider, true) when provider in @jxl_providers do
+    ".jxl"
+  end
+
+  defp format_ext(:jxl, provider, false) when provider in @jxl_providers do
+    ".webp"
+  end
+
+  defp format_ext(:jxl, :iiif, _jxl_encodes?) do
+    ".jpg"
+  end
+
+  defp format_ext(:jxl, _provider, _jxl_encodes?) do
+    nil
+  end
+
+  defp format_ext(format, _provider, _jxl_encodes?) do
+    format_ext(format)
   end
 
   defp format_ext(:jpeg) do
@@ -1024,7 +1073,41 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     nil
   end
 
+  defp format_option_label(:jxl, false) do
+    "jxl (served as WebP here)"
+  end
+
+  defp format_option_label(format, _jxl_encodes?) do
+    Atom.to_string(format)
+  end
+
+  defp jxl_format_note(true) do
+    "Only the Cloudinary (f_jxl) and imgix (fm=jxl) URLs name JPEG XL; the other CDNs leave the format out and IIIF writes jpg. Safari shows JPEG XL; Chrome and Firefox do not."
+  end
+
+  defp jxl_format_note(false) do
+    "Only the Cloudinary (f_jxl) and imgix (fm=jxl) URLs name JPEG XL. This server's libvips has no libjxl, so image_plug serves those as WebP, marked with an x-image-plug-format-fallback: jxl->webp header."
+  end
+
+  defp accepted_extensions(jxl_decodes?) do
+    if jxl_decodes? do
+      @accept ++ [".jxl"]
+    else
+      @accept
+    end
+  end
+
+  defp accepted_formats_text(jxl_decodes?) do
+    if jxl_decodes? do
+      "JPEG, PNG, GIF, WebP, AVIF, JPEG XL"
+    else
+      "JPEG, PNG, GIF, WebP, AVIF"
+    end
+  end
+
   defp render_render_mode_card(assigns) do
+    assigns = assign(assigns, :picture_format_options, @picture_formats)
+
     ~H"""
     <div class="ip-card" style="display:flex;flex-direction:column;gap:12px;">
       <p class="ip-section-title" style="margin:0;">Render mode</p>
@@ -1055,13 +1138,13 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <p class="ip-text-faint" style="margin:0;font-size:11px;">
           Each format becomes a
           <code style="font-family:ui-monospace,monospace;">&lt;source srcset&gt;</code>
-          row.
+          row; JPEG XL gets one only on Cloudinary and imgix.
           The fallback <code style="font-family:ui-monospace,monospace;">&lt;img&gt;</code>
           uses the Format select if set, otherwise the original.
         </p>
         <div style="display:flex;flex-wrap:wrap;gap:6px;">
           <button
-            :for={fmt <- ~w(avif webp jpeg png)a}
+            :for={fmt <- @picture_format_options}
             type="button"
             phx-click="toggle_picture_format"
             phx-value-format={Atom.to_string(fmt)}
@@ -1376,7 +1459,9 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
             </p>
             <a
               href={@preview_url}
-              download={download_filename(@selected_cdn, @source.filename, @image_attrs)}
+              download={
+                download_filename(@selected_cdn, @source.filename, @image_attrs, @jxl_encodes?)
+              }
               class="ip-button"
               style="font-size:10px;padding:3px 8px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;"
               title="Download the transformed image"
@@ -1414,16 +1499,20 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
     """
   end
 
+  defp error_to_string(:not_accepted, jxl_decodes?) do
+    "Only #{accepted_formats_text(jxl_decodes?)}"
+  end
+
+  defp error_to_string(other, _jxl_decodes?) do
+    error_to_string(other)
+  end
+
   defp error_to_string(:too_large) do
     "File is larger than 10 MB"
   end
 
   defp error_to_string(:too_many_files) do
     "Drop one image at a time"
-  end
-
-  defp error_to_string(:not_accepted) do
-    "Only JPEG, PNG, GIF, WebP, AVIF"
   end
 
   defp error_to_string(other) do

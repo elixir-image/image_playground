@@ -36,6 +36,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
     {"format", "png"},
     {"format", "webp"},
     {"format", "avif"},
+    {"format", "jxl"},
     {"format", "auto"},
     {"quality", "40"},
     {"metadata", "keep"},
@@ -315,6 +316,77 @@ defmodule ImagePlaygroundWeb.PlaygroundLiveTest do
            |> LazyHTML.from_fragment()
            |> LazyHTML.query("#iiif-dropped-note")
            |> Enum.count() == 1
+  end
+
+  test "a jxl format is named only by the Cloudinary and imgix URLs", %{
+    conn: conn,
+    bytes: bytes
+  } do
+    view = upload(conn, bytes)
+    change_control(view, "format", "jxl")
+
+    assert provider_url(view, "cloudinary") =~ "f_jxl"
+    assert provider_url(view, "imgix") =~ "fm=jxl"
+    refute provider_url(view, "cloudflare") =~ "jxl"
+    refute provider_url(view, "imagekit") =~ "jxl"
+    assert provider_url(view, "iiif") =~ ~r/default\.jpg$/
+    assert has_element?(view, "#jxl-format-note")
+  end
+
+  test "a jxl URL is served as JPEG XL where libvips writes it, otherwise as WebP", %{
+    conn: conn,
+    bytes: bytes
+  } do
+    view = upload(conn, bytes)
+    change_control(view, "format", "jxl")
+
+    for provider <- ~w(cloudinary imgix) do
+      response =
+        build_conn()
+        |> put_req_header("accept", "image/jxl,image/webp,image/*")
+        |> get(provider_url(view, provider))
+
+      assert response.status == 200
+
+      if Image.encodes?(:jxl) do
+        assert ["image/jxl" <> _] = get_resp_header(response, "content-type")
+        assert get_resp_header(response, "x-image-plug-format-fallback") == []
+      else
+        assert ["image/webp" <> _] = get_resp_header(response, "content-type")
+        assert get_resp_header(response, "x-image-plug-format-fallback") == ["jxl->webp"]
+        assert view |> element("#jxl-format-note") |> render() =~ "serves those as WebP"
+      end
+    end
+  end
+
+  test "a jxl picture source is added only on Cloudinary and imgix", %{
+    conn: conn,
+    bytes: bytes
+  } do
+    view = upload(conn, bytes)
+
+    view
+    |> element("button[phx-value-mode=picture]")
+    |> render_click()
+
+    view
+    |> element("button[phx-value-format=jxl]")
+    |> render_click()
+
+    for {provider, jxl_source?} <- [
+          {"cloudinary", true},
+          {"imgix", true},
+          {"cloudflare", false},
+          {"imagekit", false},
+          {"iiif", false}
+        ] do
+      view
+      |> element("button[phx-value-cdn=#{provider}]")
+      |> render_click()
+
+      assert has_element?(view, "picture source[type='image/jxl']") == jxl_source?,
+             "#{provider}: expected a JPEG XL source: #{jxl_source?}"
+    end
   end
 
   test "a tint from the colour picker reaches the imgix URL", %{conn: conn, bytes: bytes} do
