@@ -23,8 +23,7 @@ FROM hexpm/elixir:1.20.5-erlang-29.2-debian-bookworm-20261123-slim AS builder
 ENV MIX_ENV=prod \
     LANG=C.UTF-8 \
     DEBIAN_FRONTEND=noninteractive \
-    VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS \
-    MAKEFLAGS=-j1
+    VIX_COMPILATION_MODE=PRECOMPILED_NIF_AND_LIBVIPS
 
 # Build deps for: Ortex's Rust NIF (rustup is installed below),
 # Phoenix asset deploy. libvips needs none: `vix` downloads it
