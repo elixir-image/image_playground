@@ -60,12 +60,13 @@ defmodule ImagePlayground.MixProject do
       {:bandit, "~> 1.15"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
 
-      # The image org, from Hex. `image_vision` brings Nx, EXLA and
-      # Req.
+      # The image org, from Hex. `image_vision` brings Nx and Req;
+      # EXLA is optional there and left out, so the build does not
+      # compile it.
       {:image, "~> 1.1"},
       {:image_plug, "~> 0.5"},
       {:image_components, "~> 0.5"},
-      {:image_vision, "~> 0.6"},
+      {:image_vision, "~> 0.7"},
 
       # Enables `image_vision`'s ONNX models: face detection behind
       # `gravity = face`.

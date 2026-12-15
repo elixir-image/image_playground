@@ -1286,8 +1286,7 @@ defmodule ImagePlaygroundWeb.PlaygroundLive do
         <div style="display:flex;align-items:center;gap:12px;">
           <p class="ip-text-dim" style="margin:0;font-size:11px;">
             Drop straight into a Phoenix template — needs
-            <code style="font-family:ui-monospace,monospace;">image_components</code>
-            in deps.
+            <code style="font-family:ui-monospace,monospace;">image_components</code> in deps.
           </p>
           <button
             type="button"
